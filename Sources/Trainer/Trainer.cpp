@@ -230,23 +230,28 @@ bool Trainer::Discover(DiscoveredData &discovered) const {
         return false;
     }
 
+    constexpr std::size_t minimumRecordings = 2;
+    bool haveEnoughRecordings = true;
     std::mt19937 random(static_cast<std::mt19937::result_type>(m_Config.RandomSeed));
     for (const fs::path &classFolder : classFolders) {
-        const std::size_t label = discovered.Labels.size();
-        discovered.Labels.push_back(classFolder.filename().string());
-
+        const std::string name = classFolder.filename().string();
         std::vector<fs::path> files;
         for (const fs::directory_entry &entry : fs::directory_iterator(classFolder)) {
             if (entry.is_regular_file() && IsAudioFile(entry.path())) {
                 files.push_back(fs::absolute(entry.path()).lexically_normal());
             }
         }
-        if (files.empty()) {
-            m_Logger->error("Class folder contains no WAV, AIFF, or AIF files: {}", classFolder.string());
-            return false;
+        if (files.size() < minimumRecordings) {
+            m_Logger->error("Class '{}' has {} audio file(s). Add more original recordings. "
+                            "Each class needs at least {} WAV, AIF, or AIFF files.",
+                            name, files.size(), minimumRecordings);
+            haveEnoughRecordings = false;
+            continue;
         }
         std::sort(files.begin(), files.end());
 
+        const std::size_t label = discovered.Labels.size();
+        discovered.Labels.push_back(name);
         std::vector<Recording> recordings;
         for (const fs::path &file : files) {
             recordings.push_back({file, label, HashText(file.generic_string())});
@@ -274,6 +279,9 @@ bool Trainer::Discover(DiscoveredData &discovered) const {
         discovered.Train.insert(discovered.Train.end(),
                                 recordings.begin() + static_cast<std::ptrdiff_t>(testCount + validationCount),
                                 recordings.end());
+    }
+    if (!haveEnoughRecordings) {
+        return false;
     }
 
     for (const fs::path &folderValue : m_Config.ImpulseResponseFolders) {
@@ -381,8 +389,9 @@ std::vector<float> Trainer::Augment(const std::vector<float> &input, int sampleR
 }
 
 // ─────────────────────────────────────
-bool Trainer::ExtractRecordings(const std::vector<Recording> &recordings, Partition &partition,
-                                const std::vector<::OpenScofo::Descriptors> &descriptors, bool pitchFilter,
+bool Trainer::ExtractRecordings(const std::vector<Recording> &recordings, const std::vector<std::string> &labels,
+                                Partition &partition, const std::vector<::OpenScofo::Descriptors> &descriptors,
+                                bool pitchFilter,
                                 std::map<std::string, std::size_t> &counts, std::size_t &completed,
                                 std::size_t total) const {
     const std::vector<int> rates = SampleRates();
@@ -405,27 +414,27 @@ bool Trainer::ExtractRecordings(const std::vector<Recording> &recordings, Partit
             ++completed;
             Report("analyzing", 0.7 * static_cast<double>(completed) / static_cast<double>(total));
         }
-        counts[m_Data.Labels[recording.Label]] += recordingSamples;
+        counts[labels[recording.Label]] += recordingSamples;
     }
     return true;
 }
 
 // ─────────────────────────────────────
-bool Trainer::AssertNoLeakage() const {
+bool Trainer::AssertNoLeakage(const Dataset &data) const {
     std::set<std::uint64_t> train;
     std::set<std::uint64_t> validation;
     std::set<std::uint64_t> test;
-    for (const SampleOrigin &origin : m_Data.Train.Origins) {
+    for (const SampleOrigin &origin : data.Train.Origins) {
         train.insert(origin.Recording);
     }
-    for (const SampleOrigin &origin : m_Data.Validation.Origins) {
+    for (const SampleOrigin &origin : data.Validation.Origins) {
         if (origin.Augmented) {
             m_Logger->error("Augmented data entered the validation partition");
             return false;
         }
         validation.insert(origin.Recording);
     }
-    for (const SampleOrigin &origin : m_Data.Test.Origins) {
+    for (const SampleOrigin &origin : data.Test.Origins) {
         if (origin.Augmented) {
             m_Logger->error("Augmented data entered the test partition");
             return false;
@@ -449,7 +458,7 @@ bool Trainer::AssertNoLeakage() const {
 
 // ─────────────────────────────────────
 bool Trainer::Analyze() {
-    m_Cancelled.store(false);
+    ClearData();
     if (!Validate()) {
         return false;
     }
@@ -465,35 +474,45 @@ bool Trainer::Analyze() {
         return false;
     }
 
-    m_Data.Clear();
-    m_Data.Labels = discovered.Labels;
-    m_Data.Descriptors = canonicalDescriptors;
-    ClearModel();
-    m_Results = {};
+    Dataset data;
+    data.Labels = std::move(discovered.Labels);
+    data.Descriptors = std::move(canonicalDescriptors);
 
     const std::vector<int> rates = SampleRates();
     const std::size_t total = std::max<std::size_t>(
         1, (discovered.Train.size() + discovered.Validation.size() + discovered.Test.size()) * rates.size());
     std::size_t completed = 0;
-    if (!ExtractRecordings(discovered.Test, m_Data.Test, descriptors, false, m_Data.TestCounts, completed, total) ||
-        !ExtractRecordings(discovered.Validation, m_Data.Validation, descriptors, true, m_Data.ValidationCounts,
-                           completed, total) ||
-        !ExtractRecordings(discovered.Train, m_Data.Train, descriptors, true, m_Data.OriginalTrainCounts, completed,
-                           total)) {
+    if (!ExtractRecordings(discovered.Test, data.Labels, data.Test, descriptors, false, data.TestCounts, completed,
+                           total) ||
+        !ExtractRecordings(discovered.Validation, data.Labels, data.Validation, descriptors, true,
+                           data.ValidationCounts, completed, total) ||
+        !ExtractRecordings(discovered.Train, data.Labels, data.Train, descriptors, true, data.OriginalTrainCounts,
+                           completed, total)) {
         return false;
     }
 
     std::size_t largestClass = 0;
-    for (const std::string &label : m_Data.Labels) {
-        largestClass = std::max(largestClass, m_Data.OriginalTrainCounts[label]);
+    bool haveOriginalSamples = true;
+    for (const std::string &label : data.Labels) {
+        const std::size_t count = data.OriginalTrainCounts[label];
+        if (count == 0) {
+            m_Logger->error("Class '{}' has no usable original training windows. "
+                            "Add longer, audible recordings that pass the silence and pitch confidence filters.",
+                            label);
+            haveOriginalSamples = false;
+        }
+        largestClass = std::max(largestClass, count);
+    }
+    if (!haveOriginalSamples) {
+        return false;
     }
     const std::size_t target =
         static_cast<std::size_t>(std::ceil(static_cast<double>(largestClass) * m_Config.AugmentationFactor));
     std::mt19937 random(static_cast<std::mt19937::result_type>(m_Config.RandomSeed));
-    for (std::size_t label = 0; label < m_Data.Labels.size(); ++label) {
-        const std::string &name = m_Data.Labels[label];
-        const std::size_t original = m_Data.OriginalTrainCounts[name];
-        std::size_t &augmentedCount = m_Data.AugmentedTrainCounts[name];
+    for (std::size_t label = 0; label < data.Labels.size(); ++label) {
+        const std::string &name = data.Labels[label];
+        const std::size_t original = data.OriginalTrainCounts[name];
+        std::size_t &augmentedCount = data.AugmentedTrainCounts[name];
 
         std::vector<Recording> sources;
         for (const Recording &recording : discovered.Train) {
@@ -501,14 +520,18 @@ bool Trainer::Analyze() {
                 sources.push_back(recording);
             }
         }
-        const std::size_t maximumAttempts = static_cast<std::size_t>(m_Config.MaxAugmentationLoops) * sources.size();
+        // Each pass gives every training recording an attempt at each configured rate.
+        const std::size_t maximumAttempts =
+            static_cast<std::size_t>(m_Config.MaxAugmentationLoops) * sources.size() * rates.size();
         std::size_t attempts = 0;
         while (original + augmentedCount < target && attempts < maximumAttempts) {
             if (!CheckCancelled()) {
                 return false;
             }
-            const Recording &recording = sources[attempts % sources.size()];
-            const int sampleRate = rates[attempts % rates.size()];
+            const std::size_t sourceIndex = attempts % sources.size();
+            const std::size_t pass = attempts / sources.size();
+            const Recording &recording = sources[sourceIndex];
+            const int sampleRate = rates[(sourceIndex + pass) % rates.size()];
             const std::vector<float> source = LoadMono(recording.Path, sampleRate);
             if (source.empty()) {
                 return false;
@@ -519,7 +542,7 @@ bool Trainer::Analyze() {
             }
             const std::size_t remaining = target - original - augmentedCount;
             const std::optional<std::size_t> processed =
-                ProcessSignal(augmented, sampleRate, recording, m_Data.Train, descriptors, true, true, remaining);
+                ProcessSignal(augmented, sampleRate, recording, data.Train, descriptors, true, true, remaining);
             if (!processed) {
                 return false;
             }
@@ -527,22 +550,22 @@ bool Trainer::Analyze() {
             ++attempts;
             const double classProgress = static_cast<double>(attempts) / static_cast<double>(maximumAttempts);
             Report("analyzing", 0.7 + 0.25 * (static_cast<double>(label) + classProgress) /
-                                          static_cast<double>(m_Data.Labels.size()));
+                                          static_cast<double>(data.Labels.size()));
         }
         if (original + augmentedCount < target) {
-            m_Logger->warn("Class {} did not reach its balanced augmentation target", name);
+            m_Logger->warn("Class '{}' reached {}/{} training windows after {} augmentation attempts. "
+                           "Add more original recordings to improve class balance.",
+                           name, original + augmentedCount, target, attempts);
+        } else {
+            m_Logger->info("Class '{}' has {} original and {} augmented training windows (target {}).", name, original,
+                           augmentedCount, target);
         }
     }
 
-    for (const std::string &label : m_Data.Labels) {
-        if (m_Data.OriginalTrainCounts[label] == 0) {
-            m_Logger->error("No training windows survived filtering for class: {}", label);
-            return false;
-        }
-    }
-    if (!AssertNoLeakage() || !CheckCancelled()) {
+    if (!AssertNoLeakage(data) || !CheckCancelled()) {
         return false;
     }
+    m_Data = std::move(data);
     m_Logger->info("Dataset ready: {} classes, {} training, {} validation, {} test windows", m_Data.Labels.size(),
                    m_Data.Train.SampleCount(), m_Data.Validation.SampleCount(), m_Data.Test.SampleCount());
     Report("analyzing", 1.0);

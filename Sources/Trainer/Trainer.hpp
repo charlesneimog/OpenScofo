@@ -193,10 +193,10 @@ class Trainer {
                                              bool augmented, std::size_t maximumSamples = 0) const;
     std::vector<float> Augment(const std::vector<float> &input, int sampleRate,
                                const std::vector<std::filesystem::path> &impulseResponses, std::mt19937 &random) const;
-    bool ExtractRecordings(const std::vector<Recording> &recordings, Partition &partition,
-                           const std::vector<Descriptors> &descriptors, bool pitchFilter,
+    bool ExtractRecordings(const std::vector<Recording> &recordings, const std::vector<std::string> &labels,
+                           Partition &partition, const std::vector<Descriptors> &descriptors, bool pitchFilter,
                            std::map<std::string, std::size_t> &counts, std::size_t &completed, std::size_t total) const;
-    bool AssertNoLeakage() const;
+    bool AssertNoLeakage(const Dataset &data) const;
 
     std::string TrainingParameters(bool haveValidation) const;
     static int TrainingProgress(void *data, std::size_t iteration, std::size_t iterations);
