@@ -80,6 +80,7 @@ class PdOpenScofo {
     t_outlet *DescOut;
 };
 
+// ─────────────────────────────────────
 static void openscofo_clear_actions(PdOpenScofo *x) {
     if (x->ClockActions)
         clock_unset(x->ClockActions);
