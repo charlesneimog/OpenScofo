@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -24,7 +25,7 @@ const fs::path Root = fs::path(TEST_DATA_DIR) / "01-benchmark";
 constexpr int SampleRate = 48000;
 
 struct Options {
-    bool Diagnostic = false, Strict = true, WriteFiles = false;
+    bool Diagnostic = false, Strict = true, WriteFiles = false, GenerateAnnotations = false;
     double Tolerance = 250;
     std::string Recording;
     std::string Protocol = "cont-8.2", Implementation = "OpenScofo C++";
@@ -43,6 +44,8 @@ Options Parse(int argc, char **argv) {
         };
         if (Arg == "--diagnostic")
             Opt.Diagnostic = true;
+        else if (Arg == "--generate-annotations")
+            Opt.GenerateAnnotations = true;
         else if (Arg == "--piece")
             Opt.Recording = Value();
         else if (Arg == "--protocol")
@@ -75,7 +78,7 @@ Options Parse(int argc, char **argv) {
     return Opt;
 }
 
-std::vector<Piece> Discover(const std::string &Recording) {
+std::vector<Piece> Discover(const Options &Opt) {
     std::vector<Piece> Pieces;
     auto Collect = [&](fs::path Dir, fs::path Scores, std::string Prefix, bool Synthetic) {
         if (!fs::is_directory(Dir))
@@ -83,7 +86,7 @@ std::vector<Piece> Discover(const std::string &Recording) {
         std::vector<fs::path> Paths;
         for (const auto &Entry : fs::directory_iterator(Dir)) {
             auto Path = Entry.path();
-            if (!Recording.empty() && Path.filename() != Recording)
+            if (!Opt.Recording.empty() && Path.filename() != Opt.Recording)
                 continue;
             auto Stem = Path.stem().string();
             if (!Stem.starts_with(Prefix) || !Entry.is_regular_file())
@@ -100,10 +103,13 @@ std::vector<Piece> Discover(const std::string &Recording) {
             };
             return Key(A) < Key(B);
         });
+
         for (auto &Path : Paths) {
             auto Stem = Path.stem().string();
-            auto Score = Scores / (Stem + (Synthetic ? ".txt" : ".scofo"));
-            auto Annotation = Synthetic ? fs::path{} : Scores / (Stem + ".json");
+            auto Score = Scores / (Stem + ".scofo");
+            auto Annotation = Scores / (Stem + ".json");
+            if (Synthetic && (Opt.GenerateAnnotations || !fs::exists(Annotation)))
+                Annotation.clear();
             if (!fs::exists(Score) || (!Synthetic && !fs::exists(Annotation)))
                 continue;
             if (Synthetic && fs::file_size(Path) <= 44) {
@@ -113,9 +119,12 @@ std::vector<Piece> Discover(const std::string &Recording) {
             Pieces.push_back({Path.filename().string(), Annotation, Score, Dir, 0, {}, {}});
         }
     };
-    auto Mini = Root.parent_path() / "04-miniaturas";
-    Collect(Mini / "Audios", Mini / "Extras", "miniatura", false);
-    Collect(Root / "real", Root / "real", "", false);
+
+    if (!Opt.GenerateAnnotations) {
+        auto Mini = Root.parent_path() / "04-miniaturas";
+        Collect(Mini / "Audios", Mini / "Extras", "miniatura", false);
+        Collect(Root / "real", Root / "real", "", false);
+    }
     Collect(Root / "audios", Root / "audios", "score-", true);
     if (Pieces.empty())
         throw std::runtime_error("No benchmark recordings with matching scores found");
@@ -169,6 +178,42 @@ struct Run {
     std::map<std::string, int> Misses;
 };
 
+std::map<int, double> ScoreOnsets(const OpenScofo::States &States) {
+    std::map<int, double> Onsets;
+    for (const auto &State : States)
+        if (State.ScorePos > 0)
+            Onsets.emplace(State.ScorePos, State.OnsetExpected);
+
+    return Onsets;
+}
+
+void CheckSyntheticRecording(const Piece &P, const std::map<int, double> &Onsets) {
+    if (!std::equal(Onsets.begin(), Onsets.end(), P.Expected.begin(), P.Expected.end(),
+                    [](const auto &A, const auto &B) {
+                        return A.first == B.first && std::abs(A.second - B.second) <= 1e-6;
+                    }))
+        throw std::runtime_error("Annotations disagree with " + P.ScorePath.filename().string() +
+                                 ". Check the WAV/score pair and rerun --generate-annotations");
+
+    const double Duration = static_cast<double>(P.Samples.size()) / P.SampleRate;
+    if (Onsets.rbegin()->second >= Duration)
+        throw std::runtime_error("Recording ends before the last score event in " + P.Name);
+    size_t Silent = 0;
+    for (auto It = Onsets.begin(); It != Onsets.end(); ++It) {
+        const auto Next = std::next(It);
+        const double End = Next == Onsets.end() ? Duration : Next->second;
+        // Ignore the previous sample's 40 ms release in render.pd.
+        const auto Start = std::lround((It->second + 0.05) * P.SampleRate);
+        const auto Stop = std::lround(End * P.SampleRate);
+        if (Start >= 0 && Start < Stop && static_cast<size_t>(Stop) <= P.Samples.size() &&
+            std::all_of(P.Samples.begin() + Start, P.Samples.begin() + Stop, [](float X) { return X == 0; }))
+            ++Silent;
+    }
+    if (Silent)
+        std::cerr << "Warning: " << P.Name << " has " << Silent << " silent event intervals out of "
+                  << Onsets.size() << ". Check the offline render.\n";
+}
+
 void Evaluate(Piece P, const Options &Opt, Run &Results) {
     auto Audio = P.AudioDirectory / P.Name;
     if (P.JsonPath.empty())
@@ -192,11 +237,8 @@ void Evaluate(Piece P, const Options &Opt, Run &Results) {
     for (auto &State : Follower.GetStates()) {
         int Pos = State.ScorePos;
         auto Type = Names.at(State.Type);
-        if (Pos > 0) {
+        if (Pos > 0)
             Types.emplace(Pos, Type);
-            if (P.JsonPath.empty())
-                P.Expected.emplace(Pos, State.OnsetExpected);
-        }
         if (Trace) {
             Candidates[Pos].push_back(State.Index);
             Diagnostics["state_map"].push_back({{"index", State.Index},
@@ -207,8 +249,14 @@ void Evaluate(Piece P, const Options &Opt, Run &Results) {
                                                 {"score_line", State.Type == OpenScofo::FIRSTEVENT ? 0 : State.Line}});
         }
     }
-    if (P.Expected.empty())
-        throw std::runtime_error("No reference events for " + P.Name);
+    if (P.AudioDirectory == Root / "audios") {
+        auto Onsets = ScoreOnsets(Follower.GetStates());
+        if (Onsets.empty())
+            throw std::runtime_error("No score events for " + P.Name);
+        if (P.JsonPath.empty())
+            P.Expected = Onsets;
+        CheckSyntheticRecording(P, Onsets);
+    }
 
     std::ofstream Output;
     if (Opt.WriteFiles) {
@@ -342,6 +390,44 @@ void Evaluate(Piece P, const Options &Opt, Run &Results) {
     Results.Entries.push_back(std::move(Entry));
 }
 
+void WriteJson(const fs::path &Path, const Json &Storage) {
+    if (Path.has_parent_path())
+        fs::create_directories(Path.parent_path());
+    auto Temp = Path;
+    Temp += ".tmp";
+    std::ofstream Out;
+    Out.exceptions(std::ios::badbit | std::ios::failbit);
+    Out.open(Temp);
+    Out << std::setw(2) << Storage << '\n';
+    Out.close();
+    fs::rename(Temp, Path);
+    std::cout << "Saved " << Path << '\n';
+}
+
+void GenerateAnnotations(Piece P) {
+    auto Audio = P.AudioDirectory / P.Name;
+    LoadWav(P, Audio);
+    if (P.SampleRate <= 0)
+        throw std::runtime_error("Invalid sample rate for " + P.Name);
+    const double Duration = static_cast<double>(P.Samples.size()) / P.SampleRate;
+
+    // Parsing is sufficient for timing and does not initialize the inference model.
+    OpenScofo::Score Score;
+    P.Expected = ScoreOnsets(Score.Parse(P.ScorePath).second);
+    if (!Score.ScoreIsLoaded() || P.Expected.empty())
+        throw std::runtime_error("No score events in " + P.ScorePath.string());
+
+    auto Seconds = [](double Time) { return std::round(Time * 1e6) / 1e6; };
+    Json Events = Json::array();
+    for (auto [Position, Onset] : P.Expected) {
+        if (!std::isfinite(Onset) || Onset < 0 || Onset >= Duration)
+            throw std::runtime_error("Invalid onset for event " + std::to_string(Position) + " in " + P.Name);
+        Events.push_back({{"event", Position}, {"timestamp_seconds", Seconds(Onset)}});
+    }
+    WriteJson(Audio.replace_extension(".json"),
+              {{"audio", P.Name}, {"duration_seconds", Seconds(Duration)}, {"events", std::move(Events)}});
+}
+
 void Save(Run &Results, const Options &Opt) {
     Json Storage = Json::object();
     if (fs::exists(Opt.History)) {
@@ -399,17 +485,7 @@ void Save(Run &Results, const Options &Opt) {
     Runs.push_back(std::move(Summary));
     Storage["schema_version"] = Metadata["schema_version"];
     Storage["last_updated"] = Stamp.str();
-    if (Opt.History.has_parent_path())
-        fs::create_directories(Opt.History.parent_path());
-    auto Temp = Opt.History;
-    Temp += ".tmp";
-    std::ofstream Out;
-    Out.exceptions(std::ios::badbit | std::ios::failbit);
-    Out.open(Temp);
-    Out << std::setw(2) << Storage << '\n';
-    Out.close();
-    fs::rename(Temp, Opt.History);
-    std::cout << "Saved " << Opt.History << '\n';
+    WriteJson(Opt.History, Storage);
 }
 
 int main(int argc, char **argv) try {
@@ -418,13 +494,19 @@ int main(int argc, char **argv) try {
                      "[--implementation-name LABEL]\n"
                      "  [--write-result-files] [--result-files-dir DIR] [--protocol cont-8.2|mirex-2006]\n"
                      "  [--mirex-strict | --no-mirex-strict [--tolerance-ms MS]]\n"
+                     "follower_benchmark --generate-annotations [--piece score-1.wav]\n"
                      "Strict mode uses 250 ms. Only --diagnostic writes JSON history.\n";
         return 0;
     }
     auto Opt = Parse(argc, argv);
+    auto Pieces = Discover(Opt);
+    if (Opt.GenerateAnnotations) {
+        for (auto &P : Pieces)
+            GenerateAnnotations(std::move(P));
+        return 0;
+    }
     Run Results;
     std::cout << Opt.Protocol << ", tolerance " << Opt.Tolerance << " ms\n";
-    auto Pieces = Discover(Opt.Recording);
     for (const auto &P : Pieces)
         Results.Table.NameWidth = std::max(Results.Table.NameWidth, static_cast<int>(P.Name.size()));
     Results.Table.Row("Recording", "Matched", "Ref", "Match %", "Missed", "FP", "|Off| (ms)", "Mean (ms)", "Std (ms)");

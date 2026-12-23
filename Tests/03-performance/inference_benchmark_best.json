@@ -11,20 +11,20 @@
       "accuracy": {
         "false_positives": 1,
         "matched": 40,
-        "mean_absolute_offset_ms": 46.593925000000624,
-        "mean_signed_offset_ms": 45.35810833333375,
+        "mean_absolute_offset_ms": 46.860591666667354,
+        "mean_signed_offset_ms": 45.62477500000047,
         "missed": 1,
         "precision_percent": 97.5609756097561,
         "reference_events": 41,
-        "stddev_offset_ms": 37.9524024004912
+        "stddev_offset_ms": 39.08479089210971
       },
       "performance": {
         "profile": {
-          "best_median_run_ms": 1361.786275,
-          "max_run_ms_at_best": 1422.181226,
-          "mean_run_ms_at_best": 1360.8740671,
-          "min_run_ms_at_best": 1324.311327,
-          "repetitions_at_best": 20
+          "best_median_run_ms": 1272.147051,
+          "max_run_ms_at_best": 1272.147051,
+          "mean_run_ms_at_best": 1272.147051,
+          "min_run_ms_at_best": 1272.147051,
+          "repetitions_at_best": 1
         }
       },
       "sample_rate": 48000
@@ -42,11 +42,11 @@
       },
       "performance": {
         "profile": {
-          "best_median_run_ms": 568.092025,
-          "max_run_ms_at_best": 583.0465350000001,
-          "mean_run_ms_at_best": 567.58430065,
-          "min_run_ms_at_best": 559.723883,
-          "repetitions_at_best": 20
+          "best_median_run_ms": 567.476587,
+          "max_run_ms_at_best": 567.476587,
+          "mean_run_ms_at_best": 567.476587,
+          "min_run_ms_at_best": 567.476587,
+          "repetitions_at_best": 1
         }
       },
       "sample_rate": 48000
@@ -64,11 +64,11 @@
       },
       "performance": {
         "profile": {
-          "best_median_run_ms": 1853.378465,
-          "max_run_ms_at_best": 1874.768245,
-          "mean_run_ms_at_best": 1854.84012445,
-          "min_run_ms_at_best": 1844.292503,
-          "repetitions_at_best": 20
+          "best_median_run_ms": 1850.324613,
+          "max_run_ms_at_best": 1850.324613,
+          "mean_run_ms_at_best": 1850.324613,
+          "min_run_ms_at_best": 1850.324613,
+          "repetitions_at_best": 1
         }
       },
       "sample_rate": 48000
@@ -86,11 +86,11 @@
       },
       "performance": {
         "profile": {
-          "best_median_run_ms": 3184.270268,
-          "max_run_ms_at_best": 3318.646218,
-          "mean_run_ms_at_best": 3201.8998349500002,
-          "min_run_ms_at_best": 3155.164585,
-          "repetitions_at_best": 20
+          "best_median_run_ms": 3184.1324879999997,
+          "max_run_ms_at_best": 3184.1324879999997,
+          "mean_run_ms_at_best": 3184.1324879999997,
+          "min_run_ms_at_best": 3184.1324879999997,
+          "repetitions_at_best": 1
         }
       },
       "sample_rate": 48000

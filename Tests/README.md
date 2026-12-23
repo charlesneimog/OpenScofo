@@ -50,12 +50,39 @@ build-tests/Tests/follower_benchmark --piece canticos.mp3
 build-tests/Tests/follower_benchmark --diagnostic --results-path build-tests/validation.json
 ```
 
-Both modes discover available 48 kHz recordings. Miniatura recordings go in
+To create a fresh set of 40 synthetic recordings, run the offline Pure Data
+patch from the repository root. This replaces the local WAVs and scores with
+new random material. Back up any set you want to compare across runs. The
+patch needs the Pd externals and Orchidea samples configured in `render.pd`
+and the offline patch.
+
+```sh
+pd -nogui -batch -noaudio -r 48000 -open Tests/01-benchmark/01-render-tests-offline.pd
+```
+
+After rendering finishes, regenerate the synthetic annotations without running inference.
+
+```sh
+build-tests/Tests/follower_benchmark --generate-annotations
+build-tests/Tests/follower_benchmark --generate-annotations --piece score-1.wav
+```
+
+This replaces matching `score-*.json` files in `01-benchmark/audios/`. It reads
+the WAV duration and the first expected onset of each positive score position
+from the matching `.scofo` score. It leaves real
+recordings and their annotations untouched.
+
+Both benchmark modes discover available 48 kHz recordings. Miniatura recordings go in
 `04-miniaturas/Audios/` with matching `.scofo` and `.json` files in
 `04-miniaturas/Extras/`. Other annotated recordings go alongside their scores
 and JSON files in `01-benchmark/real/`. Each JSON event supplies `event` and
 `timestamp_seconds`. For synthetic `01-benchmark/audios/score-*.wav` recordings,
-the matching `.txt` score supplies the first expected onset of each position.
+the benchmark loads the matching `.scofo` score and uses the matching `.json`
+for reference times. If the JSON is absent, it uses the first expected onset
+of each score position directly. The benchmark rejects synthetic annotations
+that disagree with the score and recordings that end before the last onset.
+It warns if an event interval is entirely silent after the first 50 ms.
+Warnings leave the event count and match tolerance unchanged.
 Recordings are local assets. Some scores require `Tests/flute.onnx`.
 
 The runner processes the first channel in 64-sample blocks, padding the last
