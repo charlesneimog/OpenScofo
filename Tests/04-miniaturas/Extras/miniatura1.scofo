@@ -5,7 +5,7 @@ HOPSIZE 512
 ONNXMODEL "../../flute.onnx"
 //ONNXDESCRIPTORS mfcc logmel centroid flatness hfr flux zcr irregularity kurtosis
 
-BPM 60
+BPM 100
 
 // ╭───────────────────────────────────────╮
 // │          Measure number 1             │
