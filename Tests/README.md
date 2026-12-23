@@ -35,97 +35,45 @@ wrapper target does not run the `ALL` target; use `check` afterward in that case
 
 To compile tests without running them during every build, configure with
 `-DOPENSCOFO_RUN_TESTS_ON_BUILD=OFF`. The explicit `check` target still works.
-`-DOPENSCOFO_BUILD_TESTS=OFF` removes the tests entirely. Performance executables
-are separately enabled with `-DOPENSCOFO_BUILD_BENCHMARKS=ON` and require AudioFile.
+`-DOPENSCOFO_BUILD_TESTS=OFF` removes the tests and the native benchmark targets.
 
-## Recorded event timing benchmarks
+## Score follower benchmarks
 
-The `benchmark_tests` executable reports the percentage of annotated
-score events detected within **±250 ms** of their reference timestamps:
-
-**match percentage = 100 × matched events / annotated events**
-
-Missing events and detections outside tolerance reduce the percentage. Normal
-native builds run the benchmarks through the existing `check` target, even when
-no files changed, when `OPENSCOFO_RUN_TESTS_ON_BUILD=ON`.
-Each piece has its own GoogleTest `TEST(Inference, ...)` case registered directly
-with CTest under the `openscofo` and `benchmark` labels. Each case prints one
-percentage alongside normal GoogleTest output. Use `ctest -V` to see percentages
-for passing tests.
-
-Build failure based on match quality is optional and disabled by default:
-
-```cmake
-OPENSCOFO_BENCHMARK_FAIL_BELOW_MINIMUM=OFF
-OPENSCOFO_BENCHMARK_MIN_MINIATURA1=14.81
-OPENSCOFO_BENCHMARK_MIN_MINIATURA2=100.00
-OPENSCOFO_BENCHMARK_MIN_MINIATURA3=91.94
-OPENSCOFO_BENCHMARK_MIN_CANTICOS=97.56
-```
-
-These are CMake cache options. Set them with `-D`, without a `%` suffix:
+Native builds with `OPENSCOFO_BUILD_TESTS=ON` compile `follower_benchmark`.
+It uses OpenScofo directly and shares the WAV, MP3 and annotation readers with
+`inference_benchmark`. Run it from the repository root with
 
 ```sh
-cmake -S . -B build-tests -DOPENSCOFO_BENCHMARK_FAIL_BELOW_MINIMUM=ON -DOPENSCOFO_BENCHMARK_MIN_MINIATURA1=90
-cmake --build build-tests --parallel
+cmake --build build-tests --target follower_benchmark --parallel
+build-tests/Tests/follower_benchmark
+build-tests/Tests/follower_benchmark --piece canticos.mp3
+build-tests/Tests/follower_benchmark --diagnostic --results-path build-tests/validation.json
 ```
 
-With the toggle on, a percentage below that performance's minimum fails the
-corresponding GoogleTest case and the build. Equality passes. The comparison uses
-the displayed percentage rounded to two decimal places, so a displayed 91.94%
-meets a 91.94 minimum. With the toggle off, low percentages never fail the build.
+Both modes discover available 48 kHz recordings. Miniatura recordings go in
+`04-miniaturas/Audios/` with matching `.scofo` and `.json` files in
+`04-miniaturas/Extras/`. Other annotated recordings go alongside their scores
+and JSON files in `01-benchmark/real/`. Each JSON event supplies `event` and
+`timestamp_seconds`. For synthetic `01-benchmark/audios/score-*.wav` recordings,
+the matching `.txt` score supplies the first expected onset of each position.
+Recordings are local assets. Some scores require `Tests/flute.onnx`.
 
-The test audio readers and JSON library are fetched by CMake; no system audio-file
-development package is required. Build and run with:
+The runner processes the first channel in 64-sample blocks, padding the last
+block with zeros. It timestamps the first detection of each position at the
+start of its block. The percentage is the fraction of reference events detected
+within ±250 ms. Missing and mistimed events count as misses. Only unexpected
+positions count as false positives. Offset statistics use matched events.
 
-```sh
-cmake -S . -B build-tests -DOPENSCOFO_BUILD_ALL=OFF -DOPENSCOFO_BUILD_BENCHMARK_TESTS=ON
-cmake --build build-tests --target benchmark_tests --parallel
-ctest --test-dir build-tests -L benchmark -V
-```
+Quick mode prints per-recording results and totals. Diagnostic mode also
+reports missed transitions and appends to `01-benchmark/follower_validation.json`
+unless you specify `--results-path`. Scores 15, 30 and 32 include state traces.
+Use `--implementation-name LABEL` to identify a run, and `--write-result-files`
+to export four-column MIREX files. To change the tolerance, use
+`--no-mirex-strict --tolerance-ms MS` or `--no-mirex-strict --protocol mirex-2006`
+for 2000 ms. The runner processes pieces sequentially.
 
-To report just one performance:
-
-```sh
-ctest --test-dir build-tests -R '^Benchmark.Miniatura1$' -V
-```
-
-The GoogleTest cases are `Inference.Miniatura1`, `Inference.Miniatura2`,
-`Inference.Miniatura3`, and `Inference.Canticos`. For full GoogleTest diagnostics,
-run the executable directly with `--gtest_filter=Inference.Miniatura1`.
-
-Detailed results remain available in
-`build-tests/Tests/benchmark-results/<piece>.json`. Each report contains
-`summary.match_percentage`, expected and detected times, signed errors in
-milliseconds, missing events, and unexpected event IDs. Negative errors mean
-early detection; positive errors mean late detection. Missing detections have
-null times and errors. Unexpected IDs are reported separately and do not count
-as matches. The mean absolute error includes all detected reference events,
-including those outside tolerance.
-
-The runner uses `event` and `timestamp_seconds` from each annotation JSON and
-reads the recording named by its `audio` field. Miniatura recordings belong in
-`Tests/04-miniaturas/Audios/`; Cânticos audio belongs in
-`Tests/01-benchmark/real/`. Recordings are not bundled in the repository. The
-Miniatura scores also require the checked-in `Tests/flute.onnx`. Missing assets,
-invalid annotations, decoding failures, and processing errors produce an error
-instead of a misleading percentage; only these execution problems cause a
-nonzero exit status when the percentage gate is disabled.
-
-Audio is decoded from WAV or MP3 and processed in 64-sample blocks using the
-first channel. The first detection of each event is timestamped at the end of
-the consumed block, with no latency compensation. The last partial block is
-processed without adding silence. Comparisons use the recording timeline, not
-wall-clock processing time or the score's ideal tempo. The score controls
-sample rate, FFT size, and hop size; sample-rate mismatches are reported as
-errors. These settings are included in each report.
-
-The runner is enabled by default for native builds with `OPENSCOFO_BUILD_TESTS`
-enabled. Existing CMake caches retain their previous setting; use
-`-DOPENSCOFO_BUILD_BENCHMARK_TESTS=ON` to enable it in an older build directory.
-Use `OFF` to opt out. Emscripten remains unsupported by this audio-file runner
-and defaults to disabled. Its option is separate from
-`OPENSCOFO_BUILD_BENCHMARKS`, which builds the performance/profiling tools.
+The separate GoogleTest target `inference_tests` runs as `Inference` in CTest.
+The standalone benchmarks run only when invoked explicitly.
 
 ## Configuration coverage
 

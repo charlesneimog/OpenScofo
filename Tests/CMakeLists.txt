@@ -55,11 +55,16 @@ if(NOT EMSCRIPTEN)
     openscofo_add_test(librosa_test test_librosa.cpp Librosa)
     openscofo_add_test(essencia_test test_essentia.cpp Essentia)
 
-    # Inference Benchmark
-    add_executable(inference_benchmark "${CMAKE_CURRENT_SOURCE_DIR}/03-performance/benchmark_inference.cpp")
-    target_link_libraries(inference_benchmark PRIVATE OpenScofo AudioFile nlohmann_json)
-    target_include_directories(inference_benchmark SYSTEM PRIVATE "${minimp3_SOURCE_DIR}")
-    target_compile_definitions(inference_benchmark PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/")
+    add_library(benchmark_audio STATIC 01-benchmark/piece.cpp)
+    target_link_libraries(benchmark_audio PRIVATE AudioFile nlohmann_json)
+    target_include_directories(benchmark_audio SYSTEM PRIVATE "${minimp3_SOURCE_DIR}")
+
+    add_executable(inference_benchmark 03-performance/benchmark_inference.cpp)
+    add_executable(follower_benchmark 01-benchmark/follower_benchmark.cpp)
+    foreach(Target inference_benchmark follower_benchmark)
+        target_link_libraries(${Target} PRIVATE OpenScofo benchmark_audio nlohmann_json)
+        target_compile_definitions(${Target} PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/")
+    endforeach()
 
     # mir
     add_executable(mir_benchmark "${CMAKE_CURRENT_SOURCE_DIR}/03-performance/benchmark_mir.cpp")
