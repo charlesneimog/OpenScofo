@@ -1,117 +1,247 @@
 SR 48000
-FFTSIZE 2048 
+FFTSIZE 2048
 HOPSIZE 512
 
 ONNXMODEL "../../flute.onnx"
 //ONNXDESCRIPTORS mfcc logmel centroid flatness hfr flux zcr irregularity kurtosis
 
-BPM 100
+BPM 60
 
- // ╭───────────────────────────────────────╮
- // │          Measure number 1             │
- // ╰───────────────────────────────────────╯
+// ╭───────────────────────────────────────╮
+// │          Measure number 1             │
+// ╰───────────────────────────────────────╯
+
 UTECH jet_whistle 1
-REST 0.5	
+REST 0.5
 NOTE Bb4 1.5 // tied
     sendto buffer-record [1 bb4-a4 1]
     sendto buffer-record [2 bb4 1]
     delay 1 tempo sendto buffer-record [2 bb4 0]
+
 NOTE A4 0.5
+
 REST 0.5
     sendto buffer-record [1 bb4-a4 0]
     sendto buffer-play-space [1 init -30 0]
     sendto buffer-play [1 bb4-a4 0.4]
 
-// Measure number 2
+// ╭───────────────────────────────────────╮
+// │          Measure number 2             │
+// ╰───────────────────────────────────────╯
+
 UTECH jet_whistle 1
 REST 0.5
 NOTE Bb4 1.5 // tied
 NOTE A4 0.5
+
 REST 0.5
     sendto buffer-play-space [1 init 30 0]
     sendto buffer-play [1 bb4 0.2]
 
-// Measure number 3
-PTECH pizzicato D4 0.5
+    // Prepare the first pizzicato.
     sendto delay-space [1 init 0 0]
-    sendto delay-space [1 90 0 5000]
-    sendto delay [1 0.3 250 0.5 1]
-PTECH pizzicato A4 0.5
-REST 0.5
-    sendto delay [1 0.3 250 0.5 0]
+    sendto delay-space [1 300 0 5000]
+    sendto delay [1 1 200 0.5 0.5]
+
+// ╭───────────────────────────────────────╮
+// │          Measure number 3             │
+// ╰───────────────────────────────────────╯
 
 PTECH pizzicato D4 0.5
+
+PTECH pizzicato A4 0.5
+
+REST 0.5
+    sendto delay [1 1 200 0.5 0]
+
+    // Prepare the second pizzicato gesture.
     sendto delay-space [2 init -90 0]
     sendto delay-space [2 -40 0 5000]
-    sendto delay [2 0.3 250 0.5 1]
+    sendto delay [2 1 300 0.55 0.55]
+
+PTECH pizzicato D4 0.5
+
 PTECH pizzicato A4 0.5
+
 REST 0.5
-    sendto delay [2 0.3 230 0.9 0]
+    sendto delay [2 1 300 0.55 0]
+
+    // Septuplet: 3/7 beat.
+    sendto delay-space [5 init 90 0]
+    sendto delay-space [5 -90 0 3000]
+    sendto delay [5 1 257.143 0.55 0.6]
+
 PTECH pizzicato D4 0.5
     sendto buffer-play-space [3 init 50 0]
     sendto buffer-play [3 bb4 0.2]
 
 PTECH pizzicato A4 0.5
 
-// Measure number 4
+// ╭───────────────────────────────────────╮
+// │          Measure number 4             │
+// │          Delay accumulation           │
+// ╰───────────────────────────────────────╯
+
 REST 0.5
+    // Delay 5 remains active.
+
+    // Quintuplet: 3/5 beat.
+    sendto delay-space [6 init -60 0]
+    sendto delay-space [6 60 0 4000]
+    sendto delay [6 1 360 0.65 0.8]
+
 PTECH pizzicato D4 0.5
+
 PTECH pizzicato A4 0.5
+
 REST 0.5
+    sendto delay [5 1 257.143 0.55 0]
+    sendto delay [6 1 360 0.65 0]
+
 UTECH jet_whistle 1
-    sendto buffer-play-space [1 init -40 0]
-    sendto buffer-play [1 bb4 0.4]
+    sendto buffer-play-space [2 init -40 0]
+    sendto buffer-play [2 bb4 0.4]
+
 REST 1
     sendto buffer-pitchshift-space [1 init 60 0]
     sendto buffer-pitchshift [1 bb4 -400 0.05]
-    sendto buffer-pitchshift-space [1 init -50 0]
-    delay 0.5 tempo sendto buffer-pitchshift [1 bb4-a4 -1200 0.05]
 
-// Measure number 5
+    sendto buffer-pitchshift-space [2 init -50 0]
+    delay 0.5 tempo sendto buffer-pitchshift [2 bb4-a4 -1200 0.05]
+
+    // Prepare the polyrhythmic climax.
+
+    sendto delay-space [7 init -90 0]
+    sendto delay-space [7 90 0 4000]
+    sendto delay [7 1 150 0.5 0.65]
+
+    sendto delay-space [3 init 0 0]
+    sendto delay-space [3 90 0 5000]
+    sendto delay [3 1 240 0.6 0.7]
+
+// ╭───────────────────────────────────────╮
+// │          Measure number 5             │
+// │          Polyrhythmic climax          │
+// ╰───────────────────────────────────────╯
+
 PTECH pizzicato D4 0.5
+
 PTECH pizzicato A4 0.5
-    sendto delay-space [1 init 0 0]
-    sendto delay-space [1 90 0 5000]
-    sendto delay [1 0.2 250 0.5 1]
+
 REST 0.5
+    sendto delay [7 1 150 0.5 0]
+
+    // Septuplet: 4/7 beat.
+    sendto delay-space [4 init 90 0]
+    sendto delay-space [4 -90 0 3000]
+    sendto delay [4 1 342.857 0.6 0.6]
+
 PTECH pizzicato D4 0.5
-    sendto delay-space [1 init 90 0]
-    sendto delay-space [1 -90 0 1200]
-    sendto delay [1 0.2 250 0.5 0.1]
+
 PTECH pizzicato Bb4 0.5
+
 REST 0.5
+    // Triplet: 2/3 beat.
+    sendto delay-space [8 init 90 0]
+    sendto delay-space [8 -90 0 4500]
+    sendto delay [8 1 400 0.65 0.75]
+
 PTECH pizzicato D4 0.5
+
 PTECH pizzicato B4 0.5
 
-// Measure number 6
+// ╭───────────────────────────────────────╮
+// │          Measure number 6             │
+// ╰───────────────────────────────────────╯
+
 REST 0.5
+
 PTECH pizzicato D4 0.5
+
 PTECH pizzicato Bb4 0.5
-    sendto delay [1 0.2 250 0.5 0]
+
 REST 0.5
-UTECH jet_whistle 1
+    sendto delay [3 1 240 0.6 0]
+    sendto delay [4 1 342.857 0.6 0]
+    sendto delay [8 1 400 0.65 0]
+
+    // Prepare the first jet whistle.
+    sendto buffer-record [1 jet-whistle 1]
+
+    sendto pitchshift-space [1 init -90 0]
+    sendto pitchshift-space [1 60 0 1800]
+    sendto pitchshift [1 -1200 0.25]
+
 UTECH jet_whistle 1
 
-// Measure number 7
 UTECH jet_whistle 1
+    sendto buffer-record [1 jet-whistle 0]
+
+    sendto pitchshift-space [2 init 90 0]
+    sendto pitchshift-space [2 -60 0 1200]
+    sendto pitchshift [2 702 0.25]
+
+    sendto buffer-pitchshift-space [1 init -90 0]
+    sendto buffer-pitchshift-space [1 90 0 1200]
+    sendto buffer-pitchshift [1 jet-whistle -700 0.3]
+
+// ╭───────────────────────────────────────╮
+// │          Measure number 7             │
+// │        Spectral transformation        │
+// ╰───────────────────────────────────────╯
+
+UTECH jet_whistle 1
+    sendto pitchshift-space [3 init 90 0]
+    sendto pitchshift-space [3 0 0 600]
+    sendto pitchshift [3 1200 0.2]
+
+    sendto buffer-pitchshift-space [2 init 90 0]
+    sendto buffer-pitchshift-space [2 -90 0 1200]
+    sendto buffer-pitchshift [2 jet-whistle 700 0.25]
+
+    delay 0.15 tempo sendto freeze [1 freeze 1 0.2]
+
 REST 3
+    sendto pitchshift [1 -1200 0]
+    sendto pitchshift [2 702 0]
+    sendto pitchshift [3 1200 0]
 
-// Measure number 8
+    // Dissolution of the jet whistle spectrum.
+    sendto freeze [1 line 0 1200]
+    delay 2.25 tempo sendto freeze [1 freeze 0 0]
+
+    // Anticipation of the final D4.
+    sendto buffer-pitchshift-space [1 init -90 0]
+    delay 1.5 tempo sendto buffer-pitchshift-space [1 0 0 600]
+    delay 1.5 tempo sendto buffer-pitchshift [1 bb4 -800 0.2]
+
+    // Deactivate the remaining delays.
+    delay 2 tempo sendto delay [1 0 200 0.5 0]
+    delay 2 tempo sendto delay [2 0 300 0.55 0]
+    delay 2 tempo sendto delay [3 0 240 0.6 0]
+    delay 2 tempo sendto delay [4 0 342.857 0.6 0]
+    delay 2 tempo sendto delay [5 0 257.143 0.55 0]
+    delay 2 tempo sendto delay [6 0 360 0.65 0]
+    delay 2 tempo sendto delay [7 0 150 0.5 0]
+    delay 2 tempo sendto delay [8 0 400 0.65 0]
+
+// ╭───────────────────────────────────────╮
+// │          Measure number 8             │
+// ╰───────────────────────────────────────╯
+
 NOTE D4 2
-	sendto pitchshift-space [1 init 90 0]
-	sendto pitchshift-space [2 init -90 0]
-	sendto pitchshift-space [3 init 40 0]
-	sendto pitchshift-space [4 init -40 0]
+    sendto pitchshift-space [1 init 90 0]
+    sendto pitchshift-space [2 init -90 0]
+    sendto pitchshift-space [3 init 40 0]
+    sendto pitchshift-space [4 init -40 0]
 
-
-	sendto pitchshift [1 381 0.4]
-	delay 0.33 tempo sendto pitchshift [2 702 0.4]
-	delay 0.66 tempo sendto pitchshift [3 969 0.4]
-	delay 1 tempo sendto pitchshift [4 -969 0.4]
+    sendto pitchshift [1 381 0.4]
+    delay 0.33 tempo sendto pitchshift [2 702 0.4]
+    delay 0.66 tempo sendto pitchshift [3 969 0.4]
+    delay 1 tempo sendto pitchshift [4 -969 0.4]
 
 REST 2
-	sendto pitchshift [1 381 0]
-	sendto pitchshift [2 702 0]
-	sendto pitchshift [3 969 0]
-	sendto pitchshift [4 -969 0]
-
+    sendto pitchshift [1 381 0]
+    sendto pitchshift [2 702 0]
+    sendto pitchshift [3 969 0]
+    sendto pitchshift [4 -969 0]

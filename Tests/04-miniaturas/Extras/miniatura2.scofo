@@ -3,223 +3,392 @@ BPM 70
 ONNXMODEL "../../flute.onnx"
 ONNXDESCRIPTORS mfcc logmel centroid flatness hfr flux zcr irregularity kurtosis
 
-// Syntax
-
-// buffer-record [buffername <on|off>]
-// buffer-play [<voz> buffername <gain>]
-// buffer-play [buffername <gain>]
-
 // ╭───────────────────────────────────────╮
-// │          Measure number 1             │
+// │          SECTION I — CANON            │
 // ╰───────────────────────────────────────╯
+
+// Measure 1
+
 NOTE A5 1
     sendto buffer-record [1 measure1 1]
-    sendto buffer-play-space [1 init 90 0]
+
 NOTE Eb5 1
+
 NOTE C5 1
+
 REST 1
     sendto buffer-record [1 measure1 0]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 2             │
-// ╰───────────────────────────────────────╯
+// Measure 2
+
 NOTE A5 1
+    sendto buffer-play-space [1 init 90 0]
     sendto buffer-play-space [1 -90 0 3000]
-    sendto buffer-play [1 measure1 1]
+    sendto buffer-play [1 measure1 0.6]
 
 NOTE Eb5 0.5
     sendto buffer-record [1 measure2 1]
+
 NOTE D5 0.5
+
 NOTE C5 0.5
+
 NOTE F#4 0.5
+
 REST 1
     sendto buffer-record [1 measure2 0]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 3             │
-// ╰───────────────────────────────────────╯
+// Measure 3
+// First small climax: superimposed canons.
+
 REST 1
-    sendto buffer-play [1 measure1 1]
+    sendto buffer-play-space [1 init -90 0]
     sendto buffer-play-space [1 90 0 4000]
+    sendto buffer-play [1 measure1 0.6]
+
+NOTE G5 0.5
+    sendto buffer-record [1 measure3 1]
+
+    sendto buffer-play-space [2 init 90 0]
+    sendto buffer-play-space [2 -90 0 2000]
+    sendto buffer-play [2 measure2 0.3]
+
+NOTE F5 0.5
+
+NOTE Eb5 0.5
+
+NOTE Db5 0.5
+
+REST 1
+    sendto buffer-record [1 measure3 0]
+
+// Measure 4
+// Return to a single electronic voice.
+
+REST 1
+    sendto buffer-play-space [3 init 90 0]
+    sendto buffer-play-space [3 0 0 3000]
+    sendto buffer-play [3 measure1 0.35]
+
+NOTE Eb6 0.5
+
+NOTE D6 0.5
+
+NOTE C6 0.5
+
+NOTE F#5 0.5
+
+REST 1
+
+
+// ╭───────────────────────────────────────╮
+// │       SECTION II — EXPANSION          │
+// ╰───────────────────────────────────────╯
+
+// Measure 5
+// First transformation of the live flute.
+
+NOTE A5 1
+
+NOTE Eb5 0.5
+    sendto buffer-play-space [1 init 0 0]
+    sendto buffer-play-space [1 90 0 2500]
+    sendto buffer-play [1 measure1 0.5]
+
+NOTE D5 0.5
+    sendto pitchshift-space [1 init -60 0]
+    sendto pitchshift [1 702 0.12]
+
+NOTE C5 0.5
+
+NOTE F#4 0.5
+
+REST 1
+    sendto pitchshift [1 702 0]
+
+// Measure 6
+// Expansion into two registers.
+
+REST 1
+
 NOTE G5 0.5
     sendto buffer-play-space [2 init -90 0]
-    sendto buffer-play [2 measure1 0.1]
+    sendto buffer-play-space [2 45 0 2500]
+    sendto buffer-play [2 measure3 0.4]
+
+    sendto pitchshift-space [1 init 90 0]
+    sendto pitchshift-space [2 init -90 0]
+
+    sendto pitchshift [1 702 0.15]
+    sendto pitchshift [2 -498 0.12]
+
 NOTE F5 0.5
+
 NOTE Eb5 0.5
+    sendto pitchshift-space [1 30 0 850]
+    sendto pitchshift-space [2 -30 0 850]
+
 NOTE Db5 0.5
+
+REST 1
+    sendto pitchshift [1 702 0]
+    sendto pitchshift [2 -498 0]
+
+// Measure 7
+// Second small climax: canon and transformed memory.
+
 REST 1
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 4             │
-// ╰───────────────────────────────────────╯
-REST 1
-    sendto buffer-play [1 measure1 1]
-    sendto buffer-play-space [1 90 0 3000]
-NOTE Eb6 0.5
-    // <VOZ> <CENTS> <GAIN>
-    sendto pitchshift [1 200 1]
-    sendto pitchshift [2 -200 1]
-NOTE D6 0.5
-NOTE C6 0.5
-NOTE F#5 0.5
-REST 1
-    sendto pitchshift [1 200 0]
-    sendto pitchshift [2 -200 0]
-
-// ╭───────────────────────────────────────╮
-// │          Measure number 5             │
-// ╰───────────────────────────────────────╯
-NOTE A5 1
-NOTE Eb5 0.5
-    sendto buffer-play-space [1 90 0 3000]
-    sendto buffer-play [1 measure1 1]
-NOTE D5 0.5
-NOTE C5 0.5
-NOTE F#4 0.5
-REST 1
-
-// ╭───────────────────────────────────────╮
-// │          Measure number 6             │
-// ╰───────────────────────────────────────╯
-REST 1
-NOTE G5 0.5
-    sendto buffer-play-space [1 -45 0 3000]
-    sendto buffer-play [1 measure1 1]
-NOTE F5 0.5
-NOTE Eb5 0.5
-NOTE Db5 0.5
-REST 1
-
-// ╭───────────────────────────────────────╮
-// │          Measure number 7             │
-// ╰───────────────────────────────────────╯
-REST 1
 NOTE Eb6 0.5
     sendto buffer-record [1 measure7 1]
-    sendto buffer-play [1 measure1 1]
-    sendto buffer-play-space [1 -45 0 3000]
+
+    sendto buffer-play-space [1 init -45 0]
+    sendto buffer-play-space [1 90 0 3000]
+    sendto buffer-play [1 measure1 0.5]
+
+    sendto pitchshift-space [3 init 0 0]
+    sendto pitchshift [3 -1200 0.15]
+
 NOTE D6 0.5
+    sendto buffer-pitchshift-space [1 init 90 0]
+    sendto buffer-pitchshift-space [1 -90 0 2500]
+    sendto buffer-pitchshift [1 measure3 1200 0.2]
+
 NOTE C6 0.5
+
 NOTE F#5 0.5
+
 REST 1
     sendto buffer-record [1 measure7 0]
+    sendto pitchshift [3 -1200 0]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 8             │
-// ╰───────────────────────────────────────╯
+// Measure 8
+// Harmonic expansion followed by relaxation.
+
 NOTE C5 2
+    sendto pitchshift-space [1 init -60 0]
+    sendto pitchshift-space [2 init 60 0]
+
+    sendto pitchshift [1 702 0.12]
+    delay 0.5 tempo sendto pitchshift [2 -1200 0.15]
+
     sendto buffer-play-space [5 init 90 0]
-    delay 1 tempo sendto buffer-play [5 measure7 0.1]
     delay 1 tempo sendto buffer-play-space [5 -45 0 3000]
+    delay 1 tempo sendto buffer-play [5 measure7 0.15]
+
 REST 2
-    sendto buffer-play-space [1 init 0 0]
-    sendto buffer-play-space [1 95 0 15000]
-    sendto buffer-play [1 measure1 1]
+    sendto pitchshift [1 702 0]
+    sendto pitchshift [2 -1200 0]
+
+    sendto buffer-play-space [1 init -90 0]
+    sendto buffer-play-space [1 90 0 15000]
+    sendto buffer-play [1 measure1 0.5]
+
 
 // ╭───────────────────────────────────────╮
-// │          Measure number 9             │
+// │      SECTION III — INTENSIFICATION    │
 // ╰───────────────────────────────────────╯
+
+// Measure 9
+// First pizzicato: introduction of rhythmic delay.
+
 NOTE A5 1
-    sendto buffer-play [2 measure1 0.1]
+
 PTECH pizzicato Eb4 0.5
+    sendto delay-space [1 init -90 0]
+    sendto delay-space [1 90 0 2000]
+    sendto delay [1 0.3 250 0.3 0.15]
+
 NOTE D5 0.5
+    sendto delay [1 0.3 250 0.3 0]
+
 NOTE C5 0.5
-    sendto buffer-play [1 measure1 1]
+    sendto buffer-play [1 measure1 0.4]
+
 NOTE F#4 0.5
+
 REST 1
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 10            │
-// ╰───────────────────────────────────────╯
+// Measure 10
+// Longer rhythmic response.
+
 NOTE A5 1
-    sendto buffer-play [2 measure1 0.1]
+    sendto buffer-play-space [2 init 90 0]
+    sendto buffer-play-space [2 -45 0 2500]
+    sendto buffer-play [2 measure2 0.2]
+
 PTECH pizzicato Eb4 0.5
+    sendto delay-space [2 init 90 0]
+    sendto delay-space [2 -90 0 3000]
+    sendto delay [2 0.35 210 0.4 0.2]
+
 PTECH pizzicato D4 0.5
+
 NOTE C5 0.5
-    sendto buffer-play [1 measure1 1]
+    sendto delay [2 0.35 210 0.4 0]
+
 NOTE F#4 0.5
+
 REST 1
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 11            │
-// ╰───────────────────────────────────────╯
-NOTE A5 1
+// Measure 11
+// Increasing density and shorter delay times.
 
-    sendto buffer-play [2 measure1 0.1]
+NOTE A5 1
+    sendto buffer-play-space [2 init -45 0]
+    sendto buffer-play-space [2 90 0 3000]
+    sendto buffer-play [2 measure1 0.25]
+
 PTECH pizzicato Eb4 0.5
+    sendto delay-space [3 init -90 0]
+    sendto delay-space [3 90 0 3500]
+    sendto delay [3 0.4 150 0.5 0.25]
+
 PTECH pizzicato D4 0.5
+
 PTECH pizzicato C4 0.5
-    sendto buffer-play [1 measure1 1]
-NOTE F#4 0.5
-REST 1
+    sendto buffer-play [1 measure1 0.45]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 12            │
-// ╰───────────────────────────────────────╯
+NOTE F#4 0.5
+    sendto delay [3 0.4 150 0.5 0]
+
+REST 1
+    sendto buffer-play-space [5 init 90 0]
+    sendto buffer-play-space [5 -90 0 1700]
+    sendto buffer-play [5 measure3 0.2]
+
+// Measure 12
+// Third small climax: continuous pizzicato texture.
+
 NOTE A5 1
-    sendto buffer-play-space [1 init 0 0]
-    sendto buffer-play-space [1 95 0 15000]
-    sendto buffer-play [2 measure1 0.1]
+    sendto buffer-play-space [2 init 90 0]
+    sendto buffer-play-space [2 -90 0 3000]
+    sendto buffer-play [2 measure2 0.3]
+
 PTECH pizzicato Eb4 0.5
+    sendto delay-space [4 init 90 0]
+    sendto delay-space [4 -90 0 4000]
+    sendto delay [4 0.45 120 0.6 0.3]
+
 PTECH pizzicato D4 0.5
     sendto buffer-play-space [3 init -45 0]
-    sendto buffer-play [3 measure1 0.05]
+    sendto buffer-play-space [3 45 0 2500]
+    sendto buffer-play [3 measure7 0.25]
+
 PTECH pizzicato C4 0.5
-    sendto buffer-play [1 measure1 1]
+    sendto buffer-play [1 measure1 0.5]
+
 PTECH pizzicato F#4 0.5
+
 REST 1
+    sendto delay [4 0.45 120 0.6 0]
+
+    sendto buffer-pitchshift-space [1 init -90 0]
+    sendto buffer-pitchshift-space [1 90 0 2000]
+    sendto buffer-pitchshift [1 measure3 -1200 0.2]
+
 
 // ╭───────────────────────────────────────╮
-// │          Measure number 13            │
+// │      SECTION IV — DISSOLUTION         │
 // ╰───────────────────────────────────────╯
+
+// Measure 13
+// Main climax: complete transformation into pizzicato.
+
 PTECH pizzicato A5 1
-    sendto buffer-play [2 measure2 0.4]
+    sendto buffer-record [1 measure13 1]
+
+    sendto buffer-play-space [2 init -90 0]
+    sendto buffer-play-space [2 90 0 3000]
+    sendto buffer-play [2 measure2 0.45]
+
 PTECH pizzicato Eb4 0.5
-    sendto buffer-play-space [4 init -90 0]
-    sendto buffer-play [4 measure7 0.7]
+    sendto buffer-play-space [5 init 90 0]
+    sendto buffer-play-space [5 -90 0 2500]
+    sendto buffer-play [5 measure7 0.5]
+
+    sendto delay-space [1 init -90 0]
+    sendto delay-space [1 90 0 3500]
+    sendto delay [1 0.5 250 0.5 0.3]
+
 PTECH pizzicato D4 0.5
-    sendto delay [1 1 250 0.3 0.1]
+    sendto delay-space [2 init 90 0]
+    sendto delay-space [2 -90 0 3000]
+    sendto delay [2 0.4 125 0.45 0.25]
+
 PTECH pizzicato C4 0.5
-    sendto delay [1 1 250 0.3 0]
+    sendto delay [1 0.5 250 0.5 0]
 
 PTECH pizzicato F#4 0.5
-    sendto delay [1 1 250 0.3 0.1]
+    sendto delay [1 0.5 250 0.5 0.15]
+
 REST 1
-    sendto delay [1 1 250 0.3 0]
-    sendto buffer-play [1 measure1 1]
+    sendto buffer-record [1 measure13 0]
+    sendto delay [1 0.5 250 0.5 0]
+    sendto delay [2 0.4 125 0.45 0]
 
+// Measure 14
+// The melodic material returns, but fragmented.
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 14            │
-// ╰───────────────────────────────────────╯
 NOTE A5 1
-    sendto buffer-play [2 measure2 0.4]
+    sendto buffer-play-space [2 init 90 0]
+    sendto buffer-play-space [2 0 0 2000]
+    sendto buffer-play [2 measure2 0.25]
+
 PTECH pizzicato Eb4 1
-    sendto buffer-pitchshift [1 measure1 -200 0.1]
+    sendto buffer-pitchshift-space [1 init -90 0]
+    sendto buffer-pitchshift-space [1 0 0 2500]
+    sendto buffer-pitchshift [1 measure1 -200 0.2]
+
 PTECH pizzicato C4 0.5
-PTECH pizzicato F#4 0.5
-REST 1
-    sendto buffer-play [1 measure1 1]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 15            │
-// ╰───────────────────────────────────────╯
+PTECH pizzicato F#4 0.5
+    sendto buffer-play-space [3 init 60 0]
+    sendto buffer-play-space [3 0 0 2500]
+    sendto buffer-play [3 measure13 0.12]
+
+REST 1
+
+// Measure 15
+// Suspension of rhythmic activity into a static spectrum.
+
 NOTE A5 1
-    sendto freeze [1 freeze 1 0]
+    delay 0.25 tempo sendto freeze [1 freeze 1 0]
+
 PTECH pizzicato Eb4 1
-    sendto freeze [1 line 0.3 500]
+    sendto freeze [1 line 0.2 500]
+
 PTECH pizzicato C4 1
-REST 1
-    sendto buffer-play [1 measure1 1]
-    sendto freeze [1 line 0 500]
+    sendto freeze [1 line 0.35 600]
 
-// ╭───────────────────────────────────────╮
-// │          Measure number 16            │
-// ╰───────────────────────────────────────╯
+REST 1
+    sendto buffer-play-space [1 init 45 0]
+    sendto buffer-play-space [1 0 0 2500]
+    sendto buffer-play [1 measure1 0.25]
+
+    sendto freeze [1 line 0 800]
+
+// Measure 16
+// Final convergence of the electronics towards the flute.
+
 NOTE A5 1
     sendto freeze [1 freeze 0 0]
-PTECH pizzicato Eb4 1
-    sendto buffer-play [2 measure2 0.4]
-NOTE C5 2
-    delay 1 tempo sendto pitchshift [1 900 0.3]
 
+PTECH pizzicato Eb4 1
+
+NOTE C5 2
+    sendto pitchshift-space [1 init -90 0]
+    sendto pitchshift-space [2 init 90 0]
+    sendto pitchshift-space [3 init 45 0]
+
+    sendto pitchshift-space [1 0 0 1200]
+    sendto pitchshift-space [2 0 0 1200]
+    sendto pitchshift-space [3 0 0 1200]
+
+    delay 0.25 tempo sendto pitchshift [1 -1200 0.2]
+    delay 0.5 tempo sendto pitchshift [2 702 0.15]
+    delay 0.75 tempo sendto pitchshift [3 969 0.08]
+
+    delay 1.25 tempo sendto pitchshift [3 969 0]
+    delay 1.5 tempo sendto pitchshift [2 702 0]
+    delay 1.8 tempo sendto pitchshift [1 -1200 0]
