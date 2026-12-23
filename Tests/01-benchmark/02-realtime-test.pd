@@ -1,9 +1,9 @@
-#N canvas 0 0 932 1136 10;
+#N canvas 0 0 383 548 10;
 #X declare -path /home/neimog/Documents/Git/pd-bhack/src;
 #X declare -path /home/neimog/Documents/Git/OpenScofo/build/Sources/Wrappers/PureData/;
 #X declare -lib xlab;
 #X declare -path ../src/;
-#N canvas 0 0 925 1132 config 0;
+#N canvas 0 0 120 250 config 0;
 #X obj 4 30 l.orchidea;
 #X msg 4 8 setpath /home/neimog/Nextcloud/MusicData/Samples/Orchidea;
 #X obj 4 136 declare -path /home/neimog/Documents/Git/pd-bhack/src;
@@ -35,7 +35,7 @@
 #X obj 27 437 x.click~;
 #X obj 98 424 pack f f;
 #X obj 27 356 t f b;
-#X obj 15 223 *~ 2;
+#X obj 15 223 *~ 5;
 #X connect 1 0 3 0;
 #X connect 1 0 7 0;
 #X connect 1 1 19 0;

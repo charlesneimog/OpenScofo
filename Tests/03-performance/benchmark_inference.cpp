@@ -4,23 +4,18 @@
 */
 
 #include <OpenScofo.hpp>
-#include <AudioFile.h>
+#include "../01-benchmark/piece.hpp"
 #include <nlohmann/json.hpp>
-
-#define MINIMP3_IMPLEMENTATION
-#include <minimp3_ex.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
-#include <memory>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -39,15 +34,7 @@ constexpr double OffsetEpsilonMs = 0.001;
 const fs::path Data = TEST_DATA_DIR;
 const fs::path RecordPath = Data / "03-performance/inference_benchmark_best.json";
 
-struct Piece {
-    const char *Name;
-    fs::path JsonPath;
-    fs::path ScorePath;
-    fs::path AudioDirectory;
-    int SampleRate = 0;
-    std::vector<float> Samples;
-    std::map<int, double> Expected;
-};
+using benchmark::Piece;
 
 struct Result {
     double Seconds = 0.0;
@@ -108,69 +95,6 @@ static std::vector<Piece> GetPieces() {
              0,
              {},
              {}}};
-}
-
-// ─────────────────────────────────────
-static void LoadWav(Piece &P, const fs::path &Path) {
-    AudioFile<float> Audio;
-    if (!Audio.load(Path.string()) || Audio.getNumChannels() == 0 || Audio.getNumSamplesPerChannel() == 0) {
-        throw std::runtime_error("Could not load WAV: " + Path.string());
-    }
-    P.SampleRate = Audio.getSampleRate();
-    P.Samples = Audio.samples[0];
-}
-
-// ─────────────────────────────────────
-static void LoadMp3(Piece &P, const fs::path &Path) {
-    mp3dec_t Decoder;
-    mp3dec_file_info_t Info{};
-    mp3dec_init(&Decoder);
-    const int Error = mp3dec_load(&Decoder, Path.string().c_str(), &Info, nullptr, nullptr);
-    std::unique_ptr<mp3d_sample_t, decltype(&std::free)> Buffer(Info.buffer, &std::free);
-    if (Error != 0 || !Buffer || Info.channels <= 0 || Info.hz <= 0 || Info.samples == 0) {
-        throw std::runtime_error("Could not load MP3: " + Path.string());
-    }
-    P.SampleRate = Info.hz;
-    P.Samples.resize(Info.samples / Info.channels);
-    for (size_t i = 0; i < P.Samples.size(); ++i) {
-        P.Samples[i] = static_cast<float>(Buffer.get()[i * Info.channels]) / 32768.0f;
-    }
-}
-
-// ─────────────────────────────────────
-static void LoadPiece(Piece &P) {
-    std::ifstream File(P.JsonPath);
-    if (!File) {
-        throw std::runtime_error("Could not open annotations: " + P.JsonPath.string());
-    }
-    Json Annotations;
-    File >> Annotations;
-
-    const fs::path AudioPath = P.AudioDirectory / Annotations.at("audio").get<std::string>();
-    if (AudioPath.extension() == ".wav") {
-        LoadWav(P, AudioPath);
-    } else if (AudioPath.extension() == ".mp3") {
-        LoadMp3(P, AudioPath);
-    } else {
-        throw std::runtime_error("Unsupported audio format: " + AudioPath.string());
-    }
-    if (P.SampleRate <= 0 || P.Samples.empty()) {
-        throw std::runtime_error("Invalid audio: " + AudioPath.string());
-    }
-
-    for (const Json &Event : Annotations.at("events")) {
-        const int Position = Event.at("event").get<int>();
-        const double Timestamp = Event.at("timestamp_seconds").get<double>();
-        if (Position <= 0 || !std::isfinite(Timestamp) || Timestamp < 0.0) {
-            throw std::runtime_error("Invalid event annotation: " + P.JsonPath.string());
-        }
-        if (!P.Expected.emplace(Position, Timestamp).second) {
-            throw std::runtime_error("Duplicate event annotation: " + P.JsonPath.string());
-        }
-    }
-    if (P.Expected.empty()) {
-        throw std::runtime_error("No annotated events: " + P.JsonPath.string());
-    }
 }
 
 // ─────────────────────────────────────
