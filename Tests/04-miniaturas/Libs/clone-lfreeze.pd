@@ -1,6 +1,6 @@
-#N canvas 0 0 925 1129 10;
+#N canvas 0 0 1063 574 10;
 #X text 927 528 CLEAR DELAY LINES;
-#X obj 79 281 outlet~;
+#X obj 79 341 outlet~;
 #X obj 79 8 inlet~;
 #X obj 221 7 inlet;
 #X obj 221 73 unpack f f, f 13;
