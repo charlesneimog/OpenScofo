@@ -1,12 +1,14 @@
 cmake_minimum_required(VERSION 3.30)
 if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum supported macOS version")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET
+        "10.15"
+        CACHE STRING "Minimum supported macOS version")
 endif()
 set(OPENSCOFO_MACOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}")
 
 project(
     OpenScofo
-    VERSION 0.3.3
+    VERSION 0.4.0
     LANGUAGES C CXX
     HOMEPAGE_URL "https://charlesneimog.github.io/OpenScofo/"
     DESCRIPTION "OpenScofo is a Open Source Score Follower designed for contemporary music")
@@ -18,9 +20,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(BUILD_SHARED_LIBS OFF)
 
-if (LINUX)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fdiagnostics-color=always")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fdiagnostics-color=always")
+if(LINUX)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fdiagnostics-color=always")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fdiagnostics-color=always")
 endif()
 
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -284,8 +286,8 @@ if(WIN32)
 endif()
 FetchContent_MakeAvailable(pffft)
 
-# AudioFile is a header-only WAV/AIFF reader. Keep the declaration above the trainer and test subdirectories so both
-# use the same dependency without requiring a system audio-codec development package.
+# AudioFile is a header-only WAV/AIFF reader. Keep the declaration above the trainer and test subdirectories so both use
+# the same dependency without requiring a system audio-codec development package.
 if((OPENSCOFO_TRAINING OR OPENSCOFO_BUILD_TESTS) AND NOT EMSCRIPTEN)
     FetchContent_Declare(
         AudioFile
@@ -546,8 +548,8 @@ if(OPENSCOFO_BUILD_MAX_OBJECT
    AND NOT EMSCRIPTEN)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/Sources/Wrappers/Max")
     if(APPLE)
-        # Max SDK 8.2 force-writes the shared cache entry to 10.11. Restore it in this parent directory as well as in the
-        # wrapper directory so targets generated from either scope retain OpenScofo's requested deployment target.
+        # Max SDK 8.2 force-writes the shared cache entry to 10.11. Restore it in this parent directory as well as in
+        # the wrapper directory so targets generated from either scope retain OpenScofo's requested deployment target.
         set(CMAKE_OSX_DEPLOYMENT_TARGET
             "${OPENSCOFO_MACOS_DEPLOYMENT_TARGET}"
             CACHE STRING "Minimum supported macOS version" FORCE)
