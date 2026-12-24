@@ -130,25 +130,59 @@ double OnlineForward::GetObservationEvidence(const Observation &Obs, bool AllowS
  * @note Records the winning observation index and optionally applies sound and technique gates.
  */
 double OnlineForward::GetMicroStateEmission(MarkovMicroState &MicroState, bool AllowSilence, bool ApplyGates) {
-    const double soundProb = std::max(0.0, 1.0 - m_Desc.SilenceProb);
+
+    const double soundProb = std::clamp(1.0 - m_Desc.SilenceProb, 0.0, 1.0);
+    const double techProb = std::clamp(m_Desc.ExtendedTechProb, 0.0, 1.0);
+    const double soundGate = ApplyGates ? soundProb : 1.0;
+    const double techGate = ApplyGates ? std::sqrt(techProb) : 1.0;
+
+    double bestPitch = 0.0;
+    double bestTech = 0.0;
+    double bestOther = 0.0;
     double best = 0.0;
+
+    bool hasPitch = false;
+    bool hasTech = false;
+
     MicroState.BestObservationIndex = -1;
+
     for (size_t i = 0; i < MicroState.Observations.size(); ++i) {
         const Observation &Obs = MicroState.Observations[i];
         double evidence = GetObservationEvidence(Obs, AllowSilence);
-        if (ApplyGates) {
-            if (Obs.Type == PITCH) {
-                evidence *= soundProb;
-            } else if (Obs.Type == LABEL) {
-                evidence *= m_Desc.ExtendedTechProb * soundProb;
-            }
+
+        switch (Obs.Type) {
+        case PITCH: {
+            bestPitch = std::max(bestPitch, evidence);
+            hasPitch = true;
+            evidence *= soundGate;
+            break;
         }
+        case LABEL: {
+            evidence *= techGate;
+            bestTech = std::max(bestTech, evidence);
+            hasTech = true;
+            evidence *= soundGate;
+            break;
+        }
+        default: {
+            bestOther = std::max(bestOther, evidence);
+            break;
+        }
+        }
+
         if (evidence > best) {
             best = evidence;
             MicroState.BestObservationIndex = static_cast<int>(i);
         }
     }
-    return best;
+
+    if (!hasPitch || !hasTech) {
+        return best;
+    }
+
+    // Yager t-conorm for pitch and technique evidence.
+    const double p = 1.45;
+    return std::max(Yager(bestPitch, bestTech, p) * soundGate, bestOther);
 }
 
 // ─────────────────────────────────────
@@ -159,16 +193,16 @@ double OnlineForward::GetMicroStateEmission(MarkovMicroState &MicroState, bool A
  * @warning Requires initialized decode-window indices and probability history buffers.
  */
 void OnlineForward::GetAudioObservations() {
-    const double soundProb = std::max(0.0, 1.0 - m_Desc.SilenceProb);
-    const double techWeight = m_Desc.ExtendedTechProb;
+    const double soundProb = std::clamp(1.0 - m_Desc.SilenceProb, 0.0, 1.0);
+    const double techProb = std::clamp(m_Desc.ExtendedTechProb, 0.0, 1.0);
+    const double techWeight = std::sqrt(techProb);
 
-    EventType CurrentEventType = m_States[m_CurrentStateIndex].Type;
+    const double p = 1.35;
 
+    const EventType CurrentEventType = m_States[m_CurrentStateIndex].Type;
+    const bool allowSilence = (CurrentEventType != FIRSTEVENT) && (CurrentEventType != REST);
     double maxSoundEvidence = 0.0;
 
-    const bool allowSilence = (CurrentEventType != FIRSTEVENT) && (CurrentEventType != REST);
-
-    // Strongest raw observation across score states.
     double globalBestAudioStateEvidence = 0.0;
     int globalBestStateIndex = -1;
     int globalBestAudioStateIndex = -1;
@@ -182,22 +216,27 @@ void OnlineForward::GetAudioObservations() {
 
         double sumPitch = 0.0;
         int pitchCount = 0;
+
         double bestStateObservationEvidence = 0.0;
         state.BestAudioStateIndex = -1;
 
         for (size_t audioStateIndex = 0; audioStateIndex < state.Observations.size(); ++audioStateIndex) {
-
             const Observation &as = state.Observations[audioStateIndex];
-
             const double audioStateEvidence = GetObservationEvidence(as, state.IsInterEventSilence || allowSilence);
-            if (as.Type == PITCH) {
+            switch (as.Type) {
+            case PITCH:
                 bestPitch = std::max(bestPitch, audioStateEvidence);
                 sumPitch += audioStateEvidence;
-                ++pitchCount;
-            } else if (as.Type == LABEL) {
+                pitchCount++;
+                break;
+            case LABEL:
                 bestTech = std::max(bestTech, audioStateEvidence);
-            } else if (as.Type == SILENCE) {
+                break;
+            case SILENCE:
                 bestSilence = std::max(bestSilence, audioStateEvidence);
+                break;
+            default:
+                break;
             }
 
             if (audioStateEvidence > bestStateObservationEvidence) {
@@ -205,9 +244,6 @@ void OnlineForward::GetAudioObservations() {
                 state.BestAudioStateIndex = static_cast<int>(audioStateIndex);
             }
 
-            // Keep track of the globally strongest raw AudioState
-            // observation. This is intentionally done before the
-            // event-level gates below.
             if (audioStateEvidence > globalBestAudioStateEvidence) {
                 globalBestAudioStateEvidence = audioStateEvidence;
                 globalBestStateIndex = j;
@@ -221,7 +257,8 @@ void OnlineForward::GetAudioObservations() {
             state.BestMicroObservationIndex = -1;
             for (size_t k = 0; k < state.MicroStates.size(); ++k) {
                 MarkovMicroState &micro = state.MicroStates[k];
-                // TRILL keeps its raw pitch maximum and winner before sound gating.
+
+                // TRILL preserves raw pitch evidence before sound gating.
                 micro.CurrentEmission = GetMicroStateEmission(micro, allowSilence, state.Type != TRILL);
                 if (micro.CurrentEmission > bestMicroLikelihood) {
                     bestMicroLikelihood = micro.CurrentEmission;
@@ -230,6 +267,7 @@ void OnlineForward::GetAudioObservations() {
                         state.BestMicroObservationIndex = micro.BestObservationIndex;
                     }
                 }
+
                 if (micro.CurrentEmission > globalBestAudioStateEvidence) {
                     globalBestAudioStateEvidence = micro.CurrentEmission;
                     globalBestStateIndex = j;
@@ -240,8 +278,6 @@ void OnlineForward::GetAudioObservations() {
 
         double stateLikelihood = 0.0;
         if (state.MicroTopologyType != NO_MICROSTATES) {
-            // For LEFT_RIGHT this scalar is diagnostic/silence evidence only.
-            // SemiMarkov uses the ordered path for each segment age.
             stateLikelihood = bestMicroLikelihood;
             if (state.Type == TRILL) {
                 stateLikelihood = std::max(bestMicroLikelihood * soundProb, bestSilence);
@@ -249,39 +285,16 @@ void OnlineForward::GetAudioObservations() {
         } else {
             switch (state.Type) {
             case NOTE:
-                // Pitch is already an observation probability.
-                // Do not gate it using the complement of the
-                // extended-technique detector.
                 stateLikelihood = bestPitch * soundProb;
                 break;
-
             case PTECH: {
-                // Pitched extended technique:
-                //
-                // The state may be supported independently by:
-                //   1. the trained technique classifier, gated by
-                //      ExtendedTechProb;
-                //   2. its expected pitch.
-                //
-                // Therefore technique and pitch are not complements.
-                const double techObs = bestTech * techWeight * soundProb;
-
-                const double pitchObs = bestPitch * soundProb;
-
-                stateLikelihood = std::max(techObs, pitchObs);
-
+                stateLikelihood = Yager(bestPitch, bestTech * techWeight, p) * soundProb;
                 break;
             }
 
-            case UTECH: {
-                // Unpitched extended technique:
-                // pitch evidence has no role here.
-                const double techObs = bestTech * techWeight * soundProb;
-
-                stateLikelihood = techObs;
-
+            case UTECH:
+                stateLikelihood = bestTech * techWeight * soundProb;
                 break;
-            }
 
             case CHORD:
                 if (pitchCount > 0) {
@@ -304,7 +317,7 @@ void OnlineForward::GetAudioObservations() {
 
         state.BestObs[m_CircularBufferIndex] = std::max(stateLikelihood, std::numeric_limits<double>::min());
 
-        if (state.Type != REST) {
+        if (state.Type != REST && state.Type != FIRSTEVENT) {
             maxSoundEvidence = std::max(maxSoundEvidence, stateLikelihood);
         }
     }
@@ -312,10 +325,6 @@ void OnlineForward::GetAudioObservations() {
     m_IsSilence = (m_Desc.SilenceProb > maxSoundEvidence);
 
     if (m_IsSilence) {
-        // A silent frame can support the next REST, but cannot establish
-        // that the performer skipped sounding events to reach a later REST.
-        // Keep those hypotheses in the forward window, with no stronger
-        // observation than the best sounded event has in this frame.
         bool skippedSoundedState = false;
         const double soundEvidence = std::max(maxSoundEvidence, std::numeric_limits<double>::min());
         for (int j = m_CurrentStateIndex + 1; j <= m_WinEnd; ++j) {
@@ -331,7 +340,6 @@ void OnlineForward::GetAudioObservations() {
         }
     }
 
-    // Save global winner.
     m_BestAudioStateStateIndex = globalBestStateIndex;
     m_BestAudioStateIndex = globalBestAudioStateIndex;
 }

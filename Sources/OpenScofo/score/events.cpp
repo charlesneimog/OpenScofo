@@ -536,66 +536,69 @@ ScoreState Score::NewPTechEvent(const std::string &ScoreStr, TSNode Node) {
     Event.ScorePos = m_ScorePosition;
 
     if (ts_node_has_error(Node)) {
-        TSPoint Init = ts_node_start_point(Node);
-        spdlog::error("Pitch event with syntax error on line {}", Init.row + 1);
+        spdlog::error("Pitch event with syntax error on line {}", Event.Line);
         return {};
     }
 
-    TSNode PitchNode = ts_node_child_by_field_name(Node, "pitch", 5);
-
     Event.Type = PTECH;
-    Event.MicroTopologyType = LEFT_RIGHT;
+    Event.MicroTopologyType = UNORDERED;
+    Event.MicroStates.resize(1);
 
-    // Sounded alternatives: technique labels or pitch.
-    Event.MicroStates.resize(2);
     bool HasTechnique = false;
     TSNode TechniquesNode = ts_node_child_by_field_name(Node, "techniques", 10);
 
     if (!ts_node_is_null(TechniquesNode)) {
         uint32_t count = ts_node_named_child_count(TechniquesNode);
+
         for (uint32_t i = 0; i < count; ++i) {
             TSNode TechniqueNode = ts_node_named_child(TechniquesNode, i);
+
             if (std::string(ts_node_type(TechniqueNode)) != "identifier") {
                 continue;
             }
 
-            Observation SubState;
+            Observation SubState{};
             SubState.Label = GetCodeStr(ScoreStr, TechniqueNode);
             SubState.Type = LABEL;
+
             Event.MicroStates[0].Observations.push_back(SubState);
             HasTechnique = true;
         }
     } else {
         std::string Label = GetChildStringFromField(ScoreStr, Node, "technique");
+
         if (!Label.empty()) {
-            Observation SubState;
+            Observation SubState{};
             SubState.Label = Label;
             SubState.Type = LABEL;
+
             Event.MicroStates[0].Observations.push_back(SubState);
             HasTechnique = true;
         }
     }
 
     if (!HasTechnique) {
-        TSPoint Init = ts_node_start_point(Node);
-        spdlog::error("PTECH event without technique on line {}", Init.row + 1);
+        spdlog::error("PTECH event without technique on line {}", Event.Line);
         return {};
     }
 
-    // Pitch
+    TSNode PitchNode = ts_node_child_by_field_name(Node, "pitch", 5);
+
     Observation Pitch{};
     PitchNode2Freq(ScoreStr, PitchNode, Pitch);
+
     if (!(Pitch.Freq > 0.0)) {
         return {};
     }
-    Event.MicroStates[1].Observations.push_back(Pitch);
 
-    // Duration
+    Pitch.Type = PITCH;
+    Event.MicroStates[0].Observations.push_back(Pitch);
+
     TSNode DurationNode = ts_node_child_by_field_name(Node, "duration", 8);
-    double Duration = GetDurationFromNode(ScoreStr, DurationNode);
-    Event.Duration = Duration;
+    Event.Duration = GetDurationFromNode(ScoreStr, DurationNode);
 
     ProcessEventTime(Event);
+
     return Event;
 }
 
@@ -913,24 +916,44 @@ void Score::NewEvent(const std::string &ScoreStr, TSNode Node, Configuration &Co
             return;
         }
 
-        for (size_t k = 0; k < Event.MicroStates.size(); ++k) {
-            AudioDescType Expected = PITCH;
-            if (Event.Type == PTECH) {
-                Expected = k == 0 ? LABEL : PITCH;
-            } else if (Event.Type == UTECH) {
-                Expected = LABEL;
-            }
+        bool HasPitch = false;
+        bool HasLabel = false;
 
-            const auto &Observations = Event.MicroStates[k].Observations;
+        for (const auto &MicroState : Event.MicroStates) {
+            for (const Observation &Obs : MicroState.Observations) {
+                bool Valid = false;
 
-            for (const Observation &Obs : Observations) {
-                if (Obs.Type != Expected || (Expected == LABEL && Obs.Label.empty()) ||
-                    (Expected == PITCH && !(Obs.Freq > 0.0))) {
+                switch (Event.Type) {
+                case PTECH:
+                    Valid = Obs.Type == LABEL || Obs.Type == PITCH;
+                    break;
 
+                case UTECH:
+                    Valid = Obs.Type == LABEL;
+                    break;
+
+                case TRILL:
+                case GLISS:
+                    Valid = Obs.Type == PITCH;
+                    break;
+
+                default:
+                    break;
+                }
+
+                if (!Valid || (Obs.Type == LABEL && Obs.Label.empty()) || (Obs.Type == PITCH && !(Obs.Freq > 0.0))) {
                     spdlog::error("Invalid microstate observation on line {}", Event.Line);
                     return;
                 }
+
+                HasPitch |= Obs.Type == PITCH;
+                HasLabel |= Obs.Type == LABEL;
             }
+        }
+
+        if (Event.Type == PTECH && (!HasPitch || !HasLabel)) {
+            spdlog::error("PTECH requires pitch and technique observations on line {}", Event.Line);
+            return;
         }
     }
 

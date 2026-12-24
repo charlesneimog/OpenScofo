@@ -42,6 +42,11 @@ inline bool ParseFloat(const std::string &text, float &value) {
 inline constexpr double LogZero = -std::numeric_limits<double>::infinity();
 
 // ─────────────────────────────────────
+inline double Yager(double a, double b, double p) {
+    return std::min(1.0, std::pow(std::pow(a, p) + std::pow(b, p), 1.0 / p));
+}
+
+// ─────────────────────────────────────
 inline double LogProbability(double Probability) {
     return Probability > 0.0 ? std::log(Probability) : LogZero;
 }
