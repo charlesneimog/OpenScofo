@@ -165,7 +165,7 @@ double OnlineForward::GetMicroStateEmission(MarkovMicroState &MicroState, bool A
             break;
         }
         default: {
-            bestOther = std::max(bestOther, evidence);
+            spdlog::error("Unrecognized observation type");
             break;
         }
         }
@@ -193,23 +193,27 @@ double OnlineForward::GetMicroStateEmission(MarkovMicroState &MicroState, bool A
  * @warning Requires initialized decode-window indices and probability history buffers.
  */
 void OnlineForward::GetAudioObservations() {
+    // Acoustic gating and Yager parameter.
     const double soundProb = std::clamp(1.0 - m_Desc.SilenceProb, 0.0, 1.0);
     const double techProb = std::clamp(m_Desc.ExtendedTechProb, 0.0, 1.0);
     const double techWeight = std::sqrt(techProb);
+    const double p = 2;
 
-    const double p = 1.35;
-
+    // Silence eligibility for the current event.
     const EventType CurrentEventType = m_States[m_CurrentStateIndex].Type;
     const bool allowSilence = (CurrentEventType != FIRSTEVENT) && (CurrentEventType != REST);
     double maxSoundEvidence = 0.0;
 
+    // Global best observation tracking.
     double globalBestAudioStateEvidence = 0.0;
     int globalBestStateIndex = -1;
     int globalBestAudioStateIndex = -1;
 
+    // Evaluate states within the tracking window.
     for (int j = m_WinStart; j <= m_WinEnd; ++j) {
         ScoreState &state = m_States[j];
 
+        // Evidence accumulators.
         double bestPitch = 0.0;
         double bestTech = 0.0;
         double bestSilence = 0.0;
@@ -220,9 +224,11 @@ void OnlineForward::GetAudioObservations() {
         double bestStateObservationEvidence = 0.0;
         state.BestAudioStateIndex = -1;
 
+        // Aggregate evidence by observation type.
         for (size_t audioStateIndex = 0; audioStateIndex < state.Observations.size(); ++audioStateIndex) {
             const Observation &as = state.Observations[audioStateIndex];
             const double audioStateEvidence = GetObservationEvidence(as, state.IsInterEventSilence || allowSilence);
+
             switch (as.Type) {
             case PITCH:
                 bestPitch = std::max(bestPitch, audioStateEvidence);
@@ -239,11 +245,13 @@ void OnlineForward::GetAudioObservations() {
                 break;
             }
 
+            // Track the best observation within the state.
             if (audioStateEvidence > bestStateObservationEvidence) {
                 bestStateObservationEvidence = audioStateEvidence;
                 state.BestAudioStateIndex = static_cast<int>(audioStateIndex);
             }
 
+            // Track the best observation across the window.
             if (audioStateEvidence > globalBestAudioStateEvidence) {
                 globalBestAudioStateEvidence = audioStateEvidence;
                 globalBestStateIndex = j;
@@ -251,15 +259,19 @@ void OnlineForward::GetAudioObservations() {
             }
         }
 
+        // Evaluate microstate emissions.
         double bestMicroLikelihood = 0.0;
         if (state.MicroTopologyType != NO_MICROSTATES) {
             state.BestMicroStateIndex = -1;
             state.BestMicroObservationIndex = -1;
+
             for (size_t k = 0; k < state.MicroStates.size(); ++k) {
                 MarkovMicroState &micro = state.MicroStates[k];
 
-                // TRILL preserves raw pitch evidence before sound gating.
+                // Preserve raw pitch evidence for trills.
                 micro.CurrentEmission = GetMicroStateEmission(micro, allowSilence, state.Type != TRILL);
+
+                // Select the strongest microstate emission.
                 if (micro.CurrentEmission > bestMicroLikelihood) {
                     bestMicroLikelihood = micro.CurrentEmission;
                     if (state.MicroTopologyType == UNORDERED) {
@@ -268,6 +280,7 @@ void OnlineForward::GetAudioObservations() {
                     }
                 }
 
+                // Include microstates in global observation tracking.
                 if (micro.CurrentEmission > globalBestAudioStateEvidence) {
                     globalBestAudioStateEvidence = micro.CurrentEmission;
                     globalBestStateIndex = j;
@@ -276,59 +289,73 @@ void OnlineForward::GetAudioObservations() {
             }
         }
 
+        // Compute the state emission likelihood.
         double stateLikelihood = 0.0;
         if (state.MicroTopologyType != NO_MICROSTATES) {
             stateLikelihood = bestMicroLikelihood;
+
+            // Allow silence as an alternative during trills.
             if (state.Type == TRILL) {
                 stateLikelihood = std::max(bestMicroLikelihood * soundProb, bestSilence);
             }
         } else {
             switch (state.Type) {
             case NOTE:
+                // Pitch evidence.
                 stateLikelihood = bestPitch * soundProb;
                 break;
-            case PTECH: {
+
+            case PTECH:
+                // Pitch-timbre fusion using Yager t-conorm.
                 stateLikelihood = Yager(bestPitch, bestTech * techWeight, p) * soundProb;
                 break;
-            }
 
             case UTECH:
+                // Weighted timbral evidence.
                 stateLikelihood = bestTech * techWeight * soundProb;
                 break;
 
             case CHORD:
+                // Mean pitch evidence.
                 if (pitchCount > 0) {
-                    stateLikelihood = (sumPitch / static_cast<double>(pitchCount)) * soundProb;
+                    stateLikelihood = (sumPitch / pitchCount) * soundProb;
                 }
                 break;
-
             case FIRSTEVENT:
             case REST:
+                // Silence evidence.
                 stateLikelihood = m_Desc.SilenceProb;
                 break;
-
-            default:
-                spdlog::error("Event type of line {} of score file is not "
-                              "implemented, please remove it",
-                              state.Line);
+            case GLISS:
+            case TRILL:
+                spdlog::error("GLISS and TRILL require microstates");
+                break;
+            case EVENT:
+                spdlog::error("EVENT is not implemented yet");
                 break;
             }
         }
 
+        // Store the emission with a positive numerical floor.
         state.BestObs[m_CircularBufferIndex] = std::max(stateLikelihood, std::numeric_limits<double>::min());
 
+        // Track the strongest non-rest emission.
         if (state.Type != REST && state.Type != FIRSTEVENT) {
             maxSoundEvidence = std::max(maxSoundEvidence, stateLikelihood);
         }
     }
 
+    // Compare silence against the strongest sound evidence.
     m_IsSilence = (m_Desc.SilenceProb > maxSoundEvidence);
 
+    // Suppress future rests preceded by sounded events.
     if (m_IsSilence) {
         bool skippedSoundedState = false;
         const double soundEvidence = std::max(maxSoundEvidence, std::numeric_limits<double>::min());
+
         for (int j = m_CurrentStateIndex + 1; j <= m_WinEnd; ++j) {
             ScoreState &candidate = m_States[j];
+
             if (candidate.Type == REST) {
                 if (skippedSoundedState) {
                     double &observation = candidate.BestObs[m_CircularBufferIndex];
@@ -340,6 +367,7 @@ void OnlineForward::GetAudioObservations() {
         }
     }
 
+    // Publish the global best observation indices.
     m_BestAudioStateStateIndex = globalBestStateIndex;
     m_BestAudioStateIndex = globalBestAudioStateIndex;
 }

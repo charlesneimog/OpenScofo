@@ -448,8 +448,9 @@ void OnlineForward::SemiMarkov(ScoreState &StateJ, int j) {
  * @warning Requires current-frame evidence and initialized decoder history.
  */
 int OnlineForward::GetAlphaT() {
-    spdlog::debug("WinStart {:04d} | WinFinish {:04d} | BufferSize {:04d} | Tau {:06d} | Kappa {:.4f}", m_WinStart,
-                  m_WinEnd, m_CircularBufferIndex, m_Tau, m_Kappa);
+    spdlog::debug("WinStart {:04d} | WinFinish {:04d} | BufferSize {:04d} | "
+                  "Tau {:06d} | Kappa {:.4f}",
+                  m_WinStart, m_WinEnd, m_CircularBufferIndex, m_Tau, m_Kappa);
 
     for (int j = m_WinStart; j <= m_WinEnd; ++j) {
         ScoreState &StateJ = m_States[j];
@@ -464,36 +465,26 @@ int OnlineForward::GetAlphaT() {
         }
     }
 
-    // Calculate the Normalization Denominator
+    // Calculate the normalization denominator.
     double N = 0.0;
     for (int j = m_WinStart; j <= m_WinEnd; ++j) {
         N += m_States[j].Forward[m_CircularBufferIndex];
     }
-
-    if (N < std::numeric_limits<double>::min()) {
-        N = std::numeric_limits<double>::min();
-    }
-
+    N = std::max(N, std::numeric_limits<double>::min());
     m_Normalization[m_CircularBufferIndex] = N;
 
-    // Apply Normalization
     const double logN = std::log(N);
     const double InvN = 1.0 / N;
 
+    // Normalize forward and exit probabilities.
     for (int j = m_WinStart; j <= m_WinEnd; ++j) {
-        m_States[j].Forward[m_CircularBufferIndex] *= InvN;
-        m_States[j].Forward[m_CircularBufferIndex] += std::numeric_limits<double>::min();
-        m_States[j].ExitProb[m_CircularBufferIndex] *= InvN;
-        m_States[j].ExitProb[m_CircularBufferIndex] += std::numeric_limits<double>::min();
-        // m_States[j].Forward[m_CircularBufferIndex] /= N;
-        // m_States[j].Forward[m_CircularBufferIndex] += std::numeric_limits<double>::min();
-        // m_States[j].ExitProb[m_CircularBufferIndex] /= N;
-        // m_States[j].ExitProb[m_CircularBufferIndex] += std::numeric_limits<double>::min();
-
-        if (m_States[j].MicroTopologyType == LEFT_RIGHT) {
-            // Shared score-level scaling: each path retains the normalization
-            // of its segment history for the next HSMM update.
-            for (MarkovMicroState &Micro : m_States[j].MicroStates) {
+        ScoreState &StateJ = m_States[j];
+        StateJ.Forward[m_CircularBufferIndex] *= InvN;
+        StateJ.Forward[m_CircularBufferIndex] += std::numeric_limits<double>::min();
+        StateJ.ExitProb[m_CircularBufferIndex] *= InvN;
+        StateJ.ExitProb[m_CircularBufferIndex] += std::numeric_limits<double>::min();
+        if (StateJ.MicroTopologyType == LEFT_RIGHT) {
+            for (MarkovMicroState &Micro : StateJ.MicroStates) {
                 for (double &LogAlpha : Micro.LogForwardByAge) {
                     if (LogAlpha != LogZero) {
                         LogAlpha -= logN;
@@ -503,38 +494,23 @@ int OnlineForward::GetAlphaT() {
         }
     }
 
-    // Find the Argmax (Best State)
+    // Find the best state under monotonic score progression.
     double maxVal = std::numeric_limits<double>::min();
     int BestStateIndex = m_CurrentStateIndex;
-
     for (int j = m_WinStart; j <= m_WinEnd; ++j) {
         ScoreState &StateJ = m_States[j];
-        double fwd = StateJ.Forward[m_CircularBufferIndex];
-        bool canAdvance = j >= m_CurrentStateIndex;
-        if (m_IsSilence && j > m_CurrentStateIndex) {
-            // During silence, cross REST states only if every intervening
-            // state is also REST. Sounded skips remain available once audio
-            // returns; no internal state is removed from the forward model.
-            canAdvance = StateJ.Type == REST;
-            for (int k = m_CurrentStateIndex + 1; canAdvance && k < j; ++k) {
-                if (m_States[k].Type != REST) {
-                    canAdvance = false;
-                }
-            }
-        }
-        if (fwd > maxVal && canAdvance) {
+        const double fwd = StateJ.Forward[m_CircularBufferIndex];
+        if (j >= m_CurrentStateIndex && fwd > maxVal) {
             maxVal = fwd;
             BestStateIndex = j;
         }
-
-        spdlog::debug("State ({}) | Obs = {:.5f}, Forward {:.5f}, Exit Prob {:.5f}", StateJ.Index,
-                      StateJ.BestObs[m_CircularBufferIndex], StateJ.Forward[m_CircularBufferIndex],
-                      StateJ.ExitProb[m_CircularBufferIndex]);
+        spdlog::debug("State ({}) | Obs = {:.5f}, Forward {:.5f}, "
+                      "Exit Prob {:.5f}",
+                      StateJ.Index, StateJ.BestObs[m_CircularBufferIndex], fwd, StateJ.ExitProb[m_CircularBufferIndex]);
     }
 
     ScoreState &BestState = m_States[BestStateIndex];
     spdlog::debug("Best: State ({}) | Forward {:.5f}", BestState.Index, BestState.Forward[m_CircularBufferIndex]);
-
     return BestStateIndex;
 }
 

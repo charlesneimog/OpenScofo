@@ -24,6 +24,7 @@ using benchmark::Piece;
 const fs::path Root = fs::path(TEST_DATA_DIR) / "01-benchmark";
 constexpr int SampleRate = 48000;
 
+// ─────────────────────────────────────
 struct Options {
     bool Diagnostic = false, Strict = true, WriteFiles = false, GenerateAnnotations = false;
     double Tolerance = 250;
@@ -32,6 +33,7 @@ struct Options {
     fs::path History = Root / "follower_validation.json", Directory = Root / "mirex_results";
 };
 
+// ─────────────────────────────────────
 Options Parse(int argc, char **argv) {
     Options Opt;
     std::optional<double> Override;
@@ -78,6 +80,7 @@ Options Parse(int argc, char **argv) {
     return Opt;
 }
 
+// ─────────────────────────────────────
 std::vector<Piece> Discover(const Options &Opt) {
     std::vector<Piece> Pieces;
     auto Collect = [&](fs::path Dir, fs::path Scores, std::string Prefix, bool Synthetic) {
@@ -131,6 +134,7 @@ std::vector<Piece> Discover(const Options &Opt) {
     return Pieces;
 }
 
+// ─────────────────────────────────────
 struct Metrics {
     size_t Count = 0, False = 0;
     std::vector<double> Offsets;
@@ -153,6 +157,7 @@ struct Metrics {
     }
 };
 
+// ─────────────────────────────────────
 struct ResultsTable {
     int NameWidth = 15;
 
@@ -170,6 +175,7 @@ struct ResultsTable {
     }
 };
 
+// ─────────────────────────────────────
 struct Run {
     ResultsTable Table;
     Metrics Total;
@@ -178,6 +184,7 @@ struct Run {
     std::map<std::string, int> Misses;
 };
 
+// ─────────────────────────────────────
 std::map<int, double> ScoreOnsets(const OpenScofo::States &States) {
     std::map<int, double> Onsets;
     for (const auto &State : States)
@@ -187,11 +194,11 @@ std::map<int, double> ScoreOnsets(const OpenScofo::States &States) {
     return Onsets;
 }
 
+// ─────────────────────────────────────
 void CheckSyntheticRecording(const Piece &P, const std::map<int, double> &Onsets) {
-    if (!std::equal(Onsets.begin(), Onsets.end(), P.Expected.begin(), P.Expected.end(),
-                    [](const auto &A, const auto &B) {
-                        return A.first == B.first && std::abs(A.second - B.second) <= 1e-6;
-                    }))
+    if (!std::equal(
+            Onsets.begin(), Onsets.end(), P.Expected.begin(), P.Expected.end(),
+            [](const auto &A, const auto &B) { return A.first == B.first && std::abs(A.second - B.second) <= 1e-6; }))
         throw std::runtime_error("Annotations disagree with " + P.ScorePath.filename().string() +
                                  ". Check the WAV/score pair and rerun --generate-annotations");
 
@@ -210,54 +217,53 @@ void CheckSyntheticRecording(const Piece &P, const std::map<int, double> &Onsets
             ++Silent;
     }
     if (Silent)
-        std::cerr << "Warning: " << P.Name << " has " << Silent << " silent event intervals out of "
-                  << Onsets.size() << ". Check the offline render.\n";
+        std::cerr << "Warning: " << P.Name << " has " << Silent << " silent event intervals out of " << Onsets.size()
+                  << ". Check the offline render.\n";
 }
 
+// ─────────────────────────────────────
 void Evaluate(Piece P, const Options &Opt, Run &Results) {
+    // Load recording and annotations.
     auto Audio = P.AudioDirectory / P.Name;
     if (P.JsonPath.empty())
         LoadWav(P, Audio);
     else
         LoadPiece(P, Audio);
+
     if (P.SampleRate != SampleRate)
         throw std::runtime_error("Expected 48000 Hz for " + P.Name);
+
+    // Initialize score follower.
     OpenScofo::OpenScofo Follower(SampleRate, 2048, 256);
     Follower.SetLogLevel(spdlog::level::warn);
     if (!Follower.LoadScore(P.ScorePath.string()))
         throw std::runtime_error("Cannot load " + P.ScorePath.string());
     Follower.SetCurrentEvent(0);
 
-    const bool Trace =
-        Opt.Diagnostic && (P.Name == "score-15.wav" || P.Name == "score-30.wav" || P.Name == "score-32.wav");
-    Json Diagnostics, Transitions = Json::array();
-    std::map<int, std::vector<int>> Candidates;
+    // Map score positions to event types.
     std::map<int, std::string> Types;
-    constexpr std::array Names{"FIRSTEVENT", "REST", "NOTE", "CHORD", "TRILL", "GLISS", "PTECH", "UTECH", "EVENT"};
-    for (auto &State : Follower.GetStates()) {
-        int Pos = State.ScorePos;
-        auto Type = Names.at(State.Type);
-        if (Pos > 0)
-            Types.emplace(Pos, Type);
-        if (Trace) {
-            Candidates[Pos].push_back(State.Index);
-            Diagnostics["state_map"].push_back({{"index", State.Index},
-                                                {"score_pos", Pos},
-                                                {"type", Type},
-                                                {"onset_expected_s", State.OnsetExpected},
-                                                {"duration_beats", State.Duration},
-                                                {"score_line", State.Type == OpenScofo::FIRSTEVENT ? 0 : State.Line}});
+    if (Opt.Diagnostic) {
+        constexpr std::array Names{"FIRSTEVENT", "REST", "NOTE", "CHORD", "TRILL", "GLISS", "PTECH", "UTECH", "EVENT"};
+
+        for (const auto &State : Follower.GetStates()) {
+            if (State.ScorePos > 0)
+                Types.emplace(State.ScorePos, Names.at(State.Type));
         }
     }
+
+    // Validate synthetic recordings.
     if (P.AudioDirectory == Root / "audios") {
         auto Onsets = ScoreOnsets(Follower.GetStates());
         if (Onsets.empty())
             throw std::runtime_error("No score events for " + P.Name);
+
         if (P.JsonPath.empty())
             P.Expected = Onsets;
+
         CheckSyntheticRecording(P, Onsets);
     }
 
+    // Prepare result file.
     std::ofstream Output;
     if (Opt.WriteFiles) {
         fs::create_directories(Opt.Directory);
@@ -265,131 +271,128 @@ void Evaluate(Piece P, const Options &Opt, Run &Results) {
         Output.open(Opt.Directory / (Audio.stem().string() + ".result.txt"));
         Output << std::fixed << std::setprecision(3);
     }
+
+    // Process audio and collect detected events.
     std::map<int, double> Detected;
     std::array<float, 64> Block;
-    int Prev = 0, Index = Follower.GetCurrentStateIndex();
-    std::optional<size_t> Anomaly;
+    int Prev = 0;
+
     for (size_t Start = 0; Start < P.Samples.size(); Start += Block.size()) {
         Block.fill(0);
         std::copy_n(P.Samples.data() + Start, std::min(Block.size(), P.Samples.size() - Start), Block.data());
+
         if (!Follower.ProcessBlock(Block.data(), Block.size()))
             throw std::runtime_error("Processing failed for " + P.Name);
+
         int Pos = Follower.GetCurrentScorePosition();
-        if (Pos <= 0)
+        if (Pos <= 0 || Pos == Prev)
             continue;
-        int Next = Trace ? Follower.GetCurrentStateIndex() : Index;
-        if (Prev == Pos && Next == Index)
-            continue;
+
         double Time = double(Start) / SampleRate;
-        auto Ref = P.Expected.find(Pos);
-        bool Known = Ref != P.Expected.end();
-        double Expected = Known ? Ref->second : -1;
-        double Offset = (Time - Expected) * 1000;
-        if (Prev != Pos) {
-            Detected.emplace(Pos, Time);
-            if (Opt.WriteFiles)
-                Output << Time * 1000 << " " << Time * 1000 << " " << Expected * 1000 << " " << Pos << "\n";
-            if (Trace)
-                Diagnostics["detected_events"].push_back({Pos, Time});
-        }
-        if (Trace) {
-            std::vector<int> Skipped;
-            for (int i = Prev + 1; i < Pos; ++i)
-                Skipped.push_back(i);
-            if (!Anomaly && (!Skipped.empty() || (Prev != Pos && Known && std::abs(Offset) > Opt.Tolerance)))
-                Anomaly = Transitions.size();
-            Transitions.push_back({{"time_s", Time},
-                                   {"from_score_pos", Prev},
-                                   {"to_score_pos", Pos},
-                                   {"from_state_index", Index},
-                                   {"to_state_index", Next},
-                                   {"candidate_state_indices", Candidates[Pos]},
-                                   {"kind", Prev == Pos ? "INTERNAL_STATE" : "SCORE_POSITION"},
-                                   {"skipped_score_positions", Skipped},
-                                   {"expected_time_s", Known ? Json(Expected) : Json(nullptr)},
-                                   {"offset_ms", Known ? Json(Offset) : Json(nullptr)}});
-        }
+        Detected.emplace(Pos, Time);
         Prev = Pos;
-        Index = Next;
+
+        if (Opt.WriteFiles) {
+            auto Ref = P.Expected.find(Pos);
+            double Expected = Ref != P.Expected.end() ? Ref->second : -1.0;
+            Output << Time * 1000 << " " << Time * 1000 << " " << Expected * 1000 << " " << Pos << "\n";
+        }
     }
+
     if (Opt.WriteFiles)
         Output.close();
+
+    // Compare detected events against reference annotations.
     Metrics M;
     M.Count = P.Expected.size();
     std::vector<int> Missing, Misaligned, Unexpected;
-    for (auto [Pos, Time] : P.Expected) {
-        if (Trace)
-            Diagnostics["expected_times_s"][std::to_string(Pos)] = Time;
+
+    for (const auto &[Pos, Time] : P.Expected) {
         auto It = Detected.find(Pos);
+
         if (It != Detected.end()) {
             double Offset = (It->second - Time) * 1000;
+
             if (std::abs(Offset) <= Opt.Tolerance) {
                 M.Offsets.push_back(Offset);
                 continue;
             }
+
             Misaligned.push_back(Pos);
         }
+
         Missing.push_back(Pos);
+
+        // Collect missed event contexts.
         if (Opt.Diagnostic) {
             auto Current = Types.find(Pos);
             std::string Context = "UNKNOWN";
+
             if (Current != Types.end()) {
                 Context = (Current == Types.begin() ? "START_OF_SCORE" : std::prev(Current)->second) + " -> " +
                           Current->second + " -> " +
                           (std::next(Current) == Types.end() ? "END_OF_SCORE" : std::next(Current)->second);
             }
+
             ++Results.Misses[Context + (It == Detected.end() ? " (not detected)" : " (misaligned)")];
         }
     }
-    for (auto [Pos, Time] : Detected)
-        if (!P.Expected.contains(Pos))
-            Unexpected.push_back(Pos);
+
+    // Collect false positives.
+    for (const auto &Event : Detected) {
+        if (!P.Expected.contains(Event.first))
+            Unexpected.push_back(Event.first);
+    }
+
+    // Calculate and accumulate metrics.
     M.False = Unexpected.size();
     M.Calculate();
+
     Results.Table.Print(P.Name, M);
     Results.Total.Count += M.Count;
     Results.Total.False += M.False;
     Results.Total.Offsets.insert(Results.Total.Offsets.end(), M.Offsets.begin(), M.Offsets.end());
     Results.PrecisionSum += M.Precision();
+
     if (!Opt.Diagnostic)
         return;
 
-    Json Entry = {{"audio_file", Audio.lexically_relative(Root).generic_string()},
-                  {"score_file", P.ScorePath.lexically_relative(Root).generic_string()},
-                  {"annotations_file",
-                   P.JsonPath.empty() ? Json(nullptr) : Json(P.JsonPath.lexically_relative(Root).generic_string())}};
+    // Export recording metadata.
+    Json Entry = {
+        {"audio_file", Audio.lexically_relative(Root).generic_string()},
+        {"score_file", P.ScorePath.lexically_relative(Root).generic_string()},
+        {"annotations_file",
+         P.JsonPath.empty() ? Json(nullptr) : Json(P.JsonPath.lexically_relative(Root).generic_string())},
+    };
+
     Results.Files.push_back(Entry);
-    Entry["metrics"] = {{"reference_events", M.Count},
-                        {"matched_events", M.Offsets.size()},
-                        {"missed_notes", Missing.size()},
-                        {"missed_notes_pct", 100.0 * Missing.size() / M.Count},
-                        {"false_positives", M.False},
-                        {"precision", M.Precision()},
-                        {"precision_pct", M.Precision() * 100},
-                        {"mean_abs_offset_ms", M.Absolute},
-                        {"mean_offset_ms", M.Mean},
-                        {"std_offset_ms", M.Std},
-                        {"latency_ms_mean", 0},
-                        {"protocol", Opt.Protocol},
-                        {"tolerance_ms", Opt.Tolerance},
-                        {"missing_positions", Missing},
-                        {"misaligned_positions", Misaligned},
-                        {"unexpected_positions", Unexpected},
-                        {"false_positive_positions", Unexpected},
-                        {"matched_offsets_ms", M.Offsets}};
-    if (Trace) {
-        Diagnostics["internal_state_index_available"] = true;
-        Diagnostics["first_anomaly_transition_index"] = Anomaly ? Json(*Anomaly) : Json(nullptr);
-        auto &Context = Diagnostics["first_anomaly_context"] = Json::array();
-        if (Anomaly)
-            for (size_t i = *Anomaly > 4 ? *Anomaly - 4 : 0; i < std::min(Transitions.size(), *Anomaly + 5); ++i)
-                Context.push_back(Transitions[i]);
-        Diagnostics["transitions"] = std::move(Transitions);
-        Entry["diagnostics"] = std::move(Diagnostics);
-    }
+
+    // Export evaluation metrics.
+    Entry["metrics"] = {
+        {"reference_events", M.Count},
+        {"matched_events", M.Offsets.size()},
+        {"missed_notes", Missing.size()},
+        {"missed_notes_pct", M.Count > 0 ? 100.0 * Missing.size() / M.Count : 0.0},
+        {"false_positives", M.False},
+        {"precision", M.Precision()},
+        {"precision_pct", M.Precision() * 100},
+        {"mean_abs_offset_ms", M.Absolute},
+        {"mean_offset_ms", M.Mean},
+        {"std_offset_ms", M.Std},
+        {"latency_ms_mean", 0},
+        {"protocol", Opt.Protocol},
+        {"tolerance_ms", Opt.Tolerance},
+        {"missing_positions", Missing},
+        {"misaligned_positions", Misaligned},
+        {"unexpected_positions", Unexpected},
+        {"false_positive_positions", Unexpected},
+        {"matched_offsets_ms", M.Offsets},
+    };
+
     Results.Entries.push_back(std::move(Entry));
 }
 
+// ─────────────────────────────────────
 void WriteJson(const fs::path &Path, const Json &Storage) {
     if (Path.has_parent_path())
         fs::create_directories(Path.parent_path());
@@ -404,6 +407,7 @@ void WriteJson(const fs::path &Path, const Json &Storage) {
     std::cout << "Saved " << Path << '\n';
 }
 
+// ─────────────────────────────────────
 void GenerateAnnotations(Piece P) {
     auto Audio = P.AudioDirectory / P.Name;
     LoadWav(P, Audio);
@@ -428,6 +432,7 @@ void GenerateAnnotations(Piece P) {
               {{"audio", P.Name}, {"duration_seconds", Seconds(Duration)}, {"events", std::move(Events)}});
 }
 
+// ─────────────────────────────────────
 void Save(Run &Results, const Options &Opt) {
     Json Storage = Json::object();
     if (fs::exists(Opt.History)) {
@@ -488,6 +493,7 @@ void Save(Run &Results, const Options &Opt) {
     WriteJson(Opt.History, Storage);
 }
 
+// ─────────────────────────────────────
 int main(int argc, char **argv) try {
     if (argc == 2 && std::string(argv[1]) == "--help") {
         std::cout << "follower_benchmark [--piece FILENAME] [--diagnostic] [--results-path FILE] "

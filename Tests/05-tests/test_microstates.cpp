@@ -224,16 +224,19 @@ TEST(InterEventSilence, ParserSeparatesUnscoredGapsFromSoundAndScoredRests) {
             EXPECT_EQ(State.Observations[0].Type, SILENCE);
         } else if (State.Type != FIRSTEVENT) {
             ++Events;
-            if (State.Type != REST) ++ScorePosition;
+            if (State.Type != REST)
+                ++ScorePosition;
             EXPECT_EQ(State.ScorePos, ScorePosition);
             Beats += State.Duration;
             if (State.Type == REST) {
                 EXPECT_EQ(State.HSMMType, SEMIMARKOV);
                 EXPECT_DOUBLE_EQ(State.Duration, 2.0);
             } else {
-                for (const auto &Obs : State.Observations) EXPECT_NE(Obs.Type, SILENCE);
+                for (const auto &Obs : State.Observations)
+                    EXPECT_NE(Obs.Type, SILENCE);
                 for (const auto &Micro : State.MicroStates)
-                    for (const auto &Obs : Micro.Observations) EXPECT_NE(Obs.Type, SILENCE);
+                    for (const auto &Obs : Micro.Observations)
+                        EXPECT_NE(Obs.Type, SILENCE);
             }
         }
     }
@@ -263,7 +266,8 @@ States GapChain(bool Nested = false) {
         Next.Observations.clear();
     }
     States Result = {Sound, Gap, Next};
-    for (size_t I = 0; I < Result.size(); ++I) Result[I].Index = I;
+    for (size_t I = 0; I < Result.size(); ++I)
+        Result[I].Index = I;
     return Result;
 }
 
@@ -290,7 +294,8 @@ TEST(InterEventSilence, OptionalSilenceAndDirectSkipHaveEqualPrior) {
     double Evidence = 1.0;
     for (int T = 0; T < 12; ++T) {
         Access::Frame(Forward, T);
-        for (auto &State : Forward.GetStates()) State.BestObs[T] = 0.0;
+        for (auto &State : Forward.GetStates())
+            State.BestObs[T] = 0.0;
         Forward.GetStates()[1].BestObs[T] = 1.0;
         Evidence *= Access::Normalize(Forward);
         EXPECT_NEAR(Evidence, std::pow(0.5, T), 1e-14);
@@ -307,7 +312,8 @@ TEST(InterEventSilence, BothSegmentModelsCombineSilenceAndDirectSkipPaths) {
         Forward.GetStates()[0].ExitProb[0] = 0.8;
         Forward.GetStates()[1].ExitProb[0] = 0.4;
         Forward.GetStates()[2].BestObs[1] = 0.7;
-        if (Nested) Access::Emissions(Forward, 2, {0.7});
+        if (Nested)
+            Access::Emissions(Forward, 2, {0.7});
         Access::SemiMarkov(Forward, 2);
         const double Incoming = 0.5 * 0.8 + 1.0 * 0.4;
         EXPECT_NEAR(Forward.GetStates()[2].Forward[1], Access::Occupancy(Forward, 2, 1, true) * Incoming * 0.7, 1e-14);
@@ -343,39 +349,73 @@ TEST(InterEventSilence, DecodesWithAndWithoutPauseAndDoesNotAdvanceOnSilence) {
 TEST(MicroStateParsing, PreservesPitchOrderAndGroupsTechniqueLabels) {
     Score Parser;
     auto [Config, States] = Parser.Parse(Asset);
+
     std::erase_if(States, [](const auto &State) { return State.IsInterEventSilence; });
+
     ASSERT_EQ(States.size(), 6U);
+
     const auto &Multi = States[1];
+
     EXPECT_EQ(Multi.Type, GLISS);
     EXPECT_EQ(Multi.HSMMType, SEMIMARKOV);
     EXPECT_EQ(Multi.MicroTopologyType, LEFT_RIGHT);
     EXPECT_TRUE(Multi.Observations.empty());
     EXPECT_DOUBLE_EQ(Multi.Duration, 2.0);
+
     ASSERT_EQ(Multi.MicroStates.size(), 9U);
+
     for (size_t K = 0; K < 9; ++K) {
-        ASSERT_EQ(Multi.MicroStates[K].Observations.size(), 1U);
-        EXPECT_EQ(Multi.MicroStates[K].Observations[0].Type, PITCH);
-        EXPECT_DOUBLE_EQ(Multi.MicroStates[K].Observations[0].Midi, 60.0 + 0.5 * K);
+        SCOPED_TRACE(K);
+
+        const auto &Observations = Multi.MicroStates[K].Observations;
+
+        ASSERT_EQ(Observations.size(), 1U);
+        EXPECT_EQ(Observations[0].Type, PITCH);
+        EXPECT_DOUBLE_EQ(Observations[0].Midi, 60.0 + 0.5 * K);
     }
+
     for (size_t Index : {2U, 3U, 4U, 5U}) {
+        SCOPED_TRACE(Index);
+
         const auto &State = States[Index];
         const bool Pitched = Index == 2 || Index == 4;
+        const size_t ExpectedLabels = Index < 4 ? 2U : 1U;
+
         EXPECT_EQ(State.Type, Pitched ? PTECH : UTECH);
         EXPECT_EQ(State.HSMMType, SEMIMARKOV);
-        EXPECT_EQ(State.MicroTopologyType, Pitched ? LEFT_RIGHT : UNORDERED);
+        EXPECT_EQ(State.MicroTopologyType, UNORDERED);
         EXPECT_TRUE(State.Observations.empty());
-        ASSERT_EQ(State.MicroStates.size(), Pitched ? 2U : 1U);
-        ASSERT_EQ(State.MicroStates[0].Observations.size(), Index < 4 ? 2U : 1U);
-        for (const auto &Obs : State.MicroStates[0].Observations) {
-            EXPECT_EQ(Obs.Type, LABEL);
-            EXPECT_FALSE(Obs.Label.empty());
+
+        ASSERT_EQ(State.MicroStates.size(), 1U);
+
+        const auto &Observations = State.MicroStates[0].Observations;
+
+        size_t PitchCount = 0;
+        size_t LabelCount = 0;
+
+        for (const auto &Obs : Observations) {
+            if (Obs.Type == PITCH) {
+                ++PitchCount;
+            } else if (Obs.Type == LABEL) {
+                ++LabelCount;
+                EXPECT_FALSE(Obs.Label.empty());
+            } else {
+                ADD_FAILURE() << "Unexpected observation type";
+            }
         }
-        if (Pitched) {
-            EXPECT_EQ(State.MicroStates[1].Observations[0].Type, PITCH);
-        }
+
+        EXPECT_EQ(PitchCount, Pitched ? 1U : 0U);
+        EXPECT_EQ(LabelCount, ExpectedLabels);
     }
-    EXPECT_EQ(States[2].MicroStates[0].Observations[1].Label, "key_click");
-    EXPECT_EQ(States[3].MicroStates[0].Observations[1].Label, "aeolian");
+
+    const auto &Ptech = States[2].MicroStates[0].Observations;
+    const auto &Utech = States[3].MicroStates[0].Observations;
+
+    EXPECT_TRUE(std::any_of(Ptech.begin(), Ptech.end(),
+                            [](const auto &Obs) { return Obs.Type == LABEL && Obs.Label == "key_click"; }));
+
+    EXPECT_TRUE(std::any_of(Utech.begin(), Utech.end(),
+                            [](const auto &Obs) { return Obs.Type == LABEL && Obs.Label == "aeolian"; }));
 }
 
 TEST(MultiGlissParsing, ExpandsIntervalsOnlyForMultiAndPreservesTuning) {
@@ -387,7 +427,8 @@ TEST(MultiGlissParsing, ExpandsIntervalsOnlyForMultiAndPreservesTuning) {
         {60, 60.5, 61, 61.5, 62, 62.5, 63, 63.5, 64, 64.5, 65, 65.5, 66, 66.5, 67},
         {67, 66.5, 66, 65.5, 65, 64.5, 64, 63.5, 63, 62.5, 62, 61.5, 61, 60.5, 60},
         {60, 60.5, 61, 61.5, 62, 61.5, 61, 60.5, 60},
-        {60}, {60}};
+        {60},
+        {60}};
     for (size_t I = 0; I < Expected.size(); ++I) {
         const auto &State = States[I];
         EXPECT_EQ(State.Type, GLISS);
@@ -788,113 +829,188 @@ TEST(MicroStateForward, HandlesEmptySingleAndLongHypothesesWithoutIncomingMass) 
 TEST(MicroStateEmissions, UtechMaxGatesLabelsAndNotifiesAlternatives) {
     Score Parser;
     auto [Config, States] = Parser.Parse(Asset);
+
     std::erase_if(States, [](const auto &State) { return State.IsInterEventSilence; });
+
     ASSERT_EQ(States.size(), 6U);
+
     OnlineForward Forward;
     Access::Setup(Forward, {States[3]});
     Access::Frame(Forward, 0);
+
     Description Desc{};
     Desc.Onset = 0.1;
     Desc.SilenceProb = 0.2;
     Desc.ExtendedTechProb = 0.5;
     Desc.ONNX = {{"jet_whistle", 0.6f}, {"aeolian", 0.9f}};
+
+    const double Expected = static_cast<double>(0.9f) * std::sqrt(Desc.ExtendedTechProb) * (1.0 - Desc.SilenceProb);
+
     Access::Observe(Forward, Desc);
+
     auto &State = Forward.GetStates()[0];
-    EXPECT_DOUBLE_EQ(State.BestObs[0], static_cast<double>(0.9f) * (0.5 * 0.8));
+
+    EXPECT_DOUBLE_EQ(State.BestObs[0], Expected);
     EXPECT_EQ(State.BestMicroStateIndex, 0);
     EXPECT_EQ(State.BestMicroObservationIndex, 1);
+
     Access::Notify(Forward, 0);
+
     auto Actions = Forward.GetAudioStateChangeActions();
+
     ASSERT_EQ(Actions.size(), 1U);
     EXPECT_EQ(std::get<std::string>(Actions[0].Args[1]), "aeolian");
+
+    // Onset must not affect the technique emission.
     Desc.Onset = 0.8;
     Access::Observe(Forward, Desc);
-    EXPECT_DOUBLE_EQ(State.BestObs[0], static_cast<double>(0.9f) * (0.5 * 0.8));
+
+    EXPECT_DOUBLE_EQ(State.BestObs[0], Expected);
     EXPECT_EQ(State.BestMicroStateIndex, 0);
+    EXPECT_EQ(State.BestMicroObservationIndex, 1);
+
+    // Missing technique evidence.
     Desc.Onset = 0;
     Desc.ONNX.clear();
+
     Access::Observe(Forward, Desc);
+
     EXPECT_DOUBLE_EQ(State.BestObs[0], std::numeric_limits<double>::min());
     EXPECT_EQ(State.BestMicroStateIndex, -1);
+
     for (const auto &Micro : State.MicroStates) {
         EXPECT_TRUE(Micro.LogForwardByAge.empty());
     }
+
     MarkovMicroState Empty;
     EXPECT_DOUBLE_EQ(Access::Emission(Forward, Empty, Desc), 0.0);
 }
 
-TEST(MicroStateEmissions, PtechReportsTechniqueThenPitchFromOrderedPosterior) {
+TEST(MicroStateEmissions, PtechReportsDominantObservation) {
     Score Parser;
     auto [Config, States] = Parser.Parse(Asset);
+
     std::erase_if(States, [](const auto &State) { return State.IsInterEventSilence; });
+
     ASSERT_EQ(States.size(), 6U);
-    ASSERT_EQ(States[2].MicroTopologyType, LEFT_RIGHT);
+    ASSERT_EQ(States[2].MicroTopologyType, UNORDERED);
+    ASSERT_EQ(States[2].MicroStates.size(), 1U);
+
+    const auto &Observations = States[2].MicroStates[0].Observations;
+
+    int PitchIndex = -1;
+    int SlapIndex = -1;
+    int KeyClickIndex = -1;
+
+    for (size_t K = 0; K < Observations.size(); ++K) {
+        const auto &Obs = Observations[K];
+
+        if (Obs.Type == PITCH) {
+            PitchIndex = static_cast<int>(K);
+        } else if (Obs.Type == LABEL) {
+            if (Obs.Label == "slap") {
+                SlapIndex = static_cast<int>(K);
+            } else if (Obs.Label == "key_click") {
+                KeyClickIndex = static_cast<int>(K);
+            }
+        }
+    }
+
+    ASSERT_GE(PitchIndex, 0);
+    ASSERT_GE(SlapIndex, 0);
+    ASSERT_GE(KeyClickIndex, 0);
+
     OnlineForward Forward;
     Access::Setup(Forward, {States[2]});
     Forward.GetStates()[0].InitProb = 1.0;
+
     Description Desc{};
     Desc.Onset = 1.0;
     Desc.SilenceProb = 1.0;
     Desc.ExtendedTechProb = 1.0;
+
+    // Silence must not select an observation.
     Access::Frame(Forward, 0);
     Access::Observe(Forward, Desc);
     Access::Normalize(Forward);
+
     EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, -1);
     EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, -1);
+
     Access::Notify(Forward, 0);
     EXPECT_TRUE(Forward.GetAudioStateChangeActions().empty());
 
-    // Silence gives the initial ordered path zero mass. Start a new segment
-    // at the technique frame so its posterior can advance to the pitch.
+    // Technique evidence.
     Access::Setup(Forward, {States[2]});
     Forward.GetStates()[0].InitProb = 1.0;
-    Desc.Onset = 0;
+
+    Desc.Onset = 0.0;
     Desc.SilenceProb = 0.0;
+    Desc.ExtendedTechProb = 1.0;
     Desc.ONNX = {{"slap", 0.3f}, {"key_click", 0.8f}};
+
     Access::Frame(Forward, 0);
     Access::Observe(Forward, Desc);
     Access::Normalize(Forward);
+
     EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, 0);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, 1);
+    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, KeyClickIndex);
+
     Access::Notify(Forward, 0);
+
     auto Actions = Forward.GetAudioStateChangeActions();
+
     ASSERT_EQ(Actions.size(), 1U);
     EXPECT_EQ(std::get<std::string>(Actions[0].Args[1]), "key_click");
 
-    const double Frequency = States[2].MicroStates[1].Observations[0].Freq;
+    // Pitch evidence.
+    const double Frequency = Observations[PitchIndex].Freq;
+
     Desc.ONNX.clear();
+    Desc.ExtendedTechProb = 0.0;
     Desc.SpectralMagnitudeFrameNorm = Forward.GetPitchTemplate(Frequency);
+
     for (double &Bin : Desc.SpectralMagnitudeFrameNorm) {
         Bin += 1e-8;
     }
-    const double Sum = std::accumulate(Desc.SpectralMagnitudeFrameNorm.begin(),
-                                      Desc.SpectralMagnitudeFrameNorm.end(), 0.0);
+
+    const double Sum =
+        std::accumulate(Desc.SpectralMagnitudeFrameNorm.begin(), Desc.SpectralMagnitudeFrameNorm.end(), 0.0);
+
     for (double &Bin : Desc.SpectralMagnitudeFrameNorm) {
         Bin /= Sum;
     }
+
     Access::Frame(Forward, 1);
     Access::Observe(Forward, Desc);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, -1);
     Access::Normalize(Forward);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, 1);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, 0);
+
+    EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, 0);
+    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, PitchIndex);
+
     Access::Notify(Forward, 0);
     Actions = Forward.GetAudioStateChangeActions();
+
     ASSERT_EQ(Actions.size(), 1U);
     EXPECT_FLOAT_EQ(std::get<float>(Actions[0].Args[1]), static_cast<float>(Frequency));
 
-    // Stronger current technique evidence cannot move the ordered path back.
+    // Unordered observations allow returning to technique evidence.
+    Desc.ExtendedTechProb = 1.0;
     Desc.ONNX = {{"slap", 0.9f}};
-    Desc.SpectralMagnitudeFrameNorm = {};
+    Desc.SpectralMagnitudeFrameNorm.clear();
+
     Access::Frame(Forward, 2);
     Access::Observe(Forward, Desc);
-    EXPECT_GT(Forward.GetStates()[0].MicroStates[0].CurrentEmission,
-              Forward.GetStates()[0].MicroStates[1].CurrentEmission);
     Access::Normalize(Forward);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, 1);
-    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, 0);
+
+    EXPECT_EQ(Forward.GetStates()[0].BestMicroStateIndex, 0);
+    EXPECT_EQ(Forward.GetStates()[0].BestMicroObservationIndex, SlapIndex);
+
     Access::Notify(Forward, 0);
-    EXPECT_TRUE(Forward.GetAudioStateChangeActions().empty());
+    Actions = Forward.GetAudioStateChangeActions();
+
+    ASSERT_EQ(Actions.size(), 1U);
+    EXPECT_EQ(std::get<std::string>(Actions[0].Args[1]), "slap");
 }
 
 TEST(MicroStateForward, SingleMicroStateMatchesOrdinaryLikelihoodForLongParentSegments) {
@@ -1077,13 +1193,13 @@ TEST(SemiMarkovSegments, PitchObservationsPreserveMultiOrderingAndUnorderedTrill
             for (int T = 0; T < 3; ++T) {
                 Access::Frame(Forward, T);
                 Description Desc{};
-                Desc.SpectralMagnitudeFrameNorm = Forward.GetPitchTemplate(
-                    State.MicroStates[Reverse ? 2 - T : T].Observations[0].Freq);
+                Desc.SpectralMagnitudeFrameNorm =
+                    Forward.GetPitchTemplate(State.MicroStates[Reverse ? 2 - T : T].Observations[0].Freq);
                 for (double &Bin : Desc.SpectralMagnitudeFrameNorm) {
                     Bin += 1e-8;
                 }
                 const double Sum = std::accumulate(Desc.SpectralMagnitudeFrameNorm.begin(),
-                                                    Desc.SpectralMagnitudeFrameNorm.end(), 0.0);
+                                                   Desc.SpectralMagnitudeFrameNorm.end(), 0.0);
                 for (double &Bin : Desc.SpectralMagnitudeFrameNorm) {
                     Bin /= Sum;
                 }
@@ -1163,18 +1279,37 @@ TEST(MicroStateIntegration, DiscoversNestedDescriptorsAndValidatesLabels) {
 TEST(MicroStateIntegration, LuaExportsPhasesAndLabelsWithoutDurationWeights) {
     Score Parser;
     auto [Config, States] = Parser.Parse(Asset);
+
     std::erase_if(States, [](const auto &State) { return State.IsInterEventSilence; });
+
     ::OpenScofo::OpenScofo Scofo(48000, 2048, 512);
     Scofo.GetStates() = States;
+
     EXPECT_TRUE(Scofo.LuaExecute(R"(
         local s = require('OpenScofo').get_states()
-        assert(#s[2].microstates == 9 and #s[2].audiostates == 0)
+
+        assert(#s[2].microstates == 9)
+        assert(#s[2].audiostates == 0)
         assert(s[2].micro_topology == 2)
-        assert(#s[3].microstates == 2 and s[3].micro_topology == 2)
-        assert(s[3].microstates[1].observations[2].label == 'key_click')
+
+        assert(#s[3].microstates == 1)
+        assert(s[3].micro_topology == 1)
+        assert(#s[3].microstates[1].observations == 3)
         assert(s[3].microstates[1].duration_weight == nil)
-        assert(#s[4].microstates == 1 and s[4].micro_topology == 1)
+
+        local found = false
+        for _, obs in ipairs(s[3].microstates[1].observations) do
+            if obs.label == 'key_click' then
+                found = true
+            end
+        end
+        assert(found, 'Missing key_click label')
+
+        assert(#s[4].microstates == 1)
+        assert(s[4].micro_topology == 1)
+        assert(#s[4].microstates[1].observations == 2)
         assert(s[4].microstates[1].observations[2].label == 'aeolian')
+        assert(s[4].microstates[1].duration_weight == nil)
     )")) << Scofo.LuaGetError();
 }
 #endif
